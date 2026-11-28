@@ -13,17 +13,20 @@ import { STATE_TONE } from './states'
 
 const DAY_MS = 86_400_000
 
-export function TrackingCard({ texts, lang, application, now }: {
+export function TrackingCard({ texts, lang, application, now, paymentDue = false }: {
   texts: Texts; lang: Lang; application: Pick<Application, 'state' | 'since' | 'waitingOn'>; now?: Date
+  /** The fee is still to pay: whatever the state, the next step is the applicant's (the payment card follows). */
+  paymentDue?: boolean
 }) {
   // The moment the card was first shown, read once.
   const [opened] = useState(() => new Date())
   const tr = texts.tracking
   const since = new Date(application.since)
+  const yours = application.waitingOn === 'APPLICANT' || (paymentDue && application.waitingOn !== null)
   const days = Math.max(Math.floor(((now ?? opened).getTime() - since.getTime()) / DAY_MS), 0)
   return (
     <Card title={tr.title} icon="clock">
-      <div className="tracking" data-waiting-on={application.waitingOn ?? 'NOBODY'}>
+      <div className="tracking" data-waiting-on={yours ? 'APPLICANT' : application.waitingOn ?? 'NOBODY'}>
         <p className="tracking-state">
           <Badge tone={STATE_TONE[application.state]}>{texts.applications.states[application.state]}</Badge>
           <span className="muted">
@@ -33,9 +36,13 @@ export function TrackingCard({ texts, lang, application, now }: {
           </span>
         </p>
         <p>{tr.explain[application.state]}</p>
-        <p className={application.waitingOn === 'APPLICANT' ? 'tracking-turn strong' : 'tracking-turn muted'}>
-          {application.waitingOn ? tr.waiting[application.waitingOn] : tr.ended}
-        </p>
+        {paymentDue && application.waitingOn !== null
+          ? <p className="tracking-turn tracking-yours strong">{tr.paymentDue}</p>
+          : (
+            <p className={yours ? 'tracking-turn tracking-yours strong' : 'tracking-turn muted'}>
+              {application.waitingOn ? tr.waiting[application.waitingOn] : tr.ended}
+            </p>
+          )}
       </div>
     </Card>
   )

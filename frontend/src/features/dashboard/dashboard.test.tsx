@@ -31,7 +31,7 @@ describe('the professional-account counts on the dashboard (D21)', () => {
     expect((await tile(texts.dash.pendingProfessionalChanges)).className).toBe('pending-tile')
     // One's own requests: a line for information, with no link to act on.
     const line = document.querySelector('[data-waiting-for-others]') as HTMLElement
-    expect(line.textContent).toBe('2 of your professional account request(s) or verification(s) waiting for another administrator.')
+    expect(line.textContent).toBe('2 of your professional account requests or verifications waiting for another administrator.')
     expect(line.querySelector('a')).toBeNull()
     expect(counts).toHaveBeenCalledTimes(1)
   })

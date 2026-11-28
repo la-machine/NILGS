@@ -107,7 +107,8 @@ bash infra/scripts/db-test.sh          # pgTAP, including 19_tracking_and_worklo
 
 By hand, with the demonstration accounts:
 1. As an applicant, open a submitted application. "Where your application stands" gives the
-   state, the date, and whose turn it is. The history names no officer.
+   state, the date, and whose turn it is. The history names no officer. While the fee is due, it says "Your turn: pay
+   the application fee below", whatever the state, and the payment card follows it.
 2. As the supervisor of the office, open **Workload**. Tiles show what is under way per stage.
    **Overdue only** filters the queue.
 3. In the browser's network panel, the applicant's application has no `actorName` and no

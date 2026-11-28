@@ -17,7 +17,8 @@ export interface TourPeople { cadastral: Person; admin: Person; auditor: Person;
 export function designTour(people: () => TourPeople) {
   test('design tour: the main screens at three sizes', async () => {
     test.skip(process.env.E2E_TOUR !== '1', 'set E2E_TOUR=1 to capture the design tour')
-    test.setTimeout(300_000)
+    // Full-page captures of the map views render in software (no GPU): ten minutes for the three sizes.
+    test.setTimeout(600_000)
     const { cadastral, admin, auditor, reference } = people()
     const shot = async (person: Person, size: string, name: string) => {
       await person.page.evaluate(() => window.scrollTo(0, 0))
@@ -35,7 +36,7 @@ export function designTour(people: () => TourPeople) {
       await shot(cadastral, size.name, '02-parcels')
       await page.goto('/#/parcels/new')
       await page.getByLabel(/^Locality/).fill('Mvog-Ada')
-      await page.getByLabel(/^GeoJSON \(Polygon/).fill(JSON.stringify({ type: 'Polygon', coordinates: [[[11.5, 3.87], [11.5004, 3.87], [11.5005, 3.8704], [11.5001, 3.8706], [11.5, 3.87]]] }))
+      await page.getByLabel(/^Corners: longitude then latitude/).fill('11.5 3.87\n11.5004 3.87\n11.5005 3.8704\n11.5001 3.8706')
       await shot(cadastral, size.name, '03-new-parcel')
       await page.goto(`/#/parcels/${reference()}`)
       await expect(page.getByTestId('parcel-boundary')).toBeVisible()

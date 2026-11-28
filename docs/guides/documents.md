@@ -41,6 +41,11 @@ file's hash before sending it back, and only ever sends it as an attachment. Dec
 
 ### Upload
 
+In the browser, the file is sent as soon as it is chosen (**Choose and upload a file…**, one per category). It is first
+checked as the server would (`files.ts`: empty, too large, not PDF, JPEG or PNG), and a refusal is said on the row, in
+words. A sent file is confirmed on its row. A draft takes documents once it is saved; before that, the documents card
+has its own **Save the draft and add the documents** button.
+
 1. The application must be the caller's own and take documents (a draft), and the category must
    belong to its type. Otherwise the answer is 404, 409 `DOCUMENTS_CLOSED` or 422
    `CATEGORY_UNKNOWN`.

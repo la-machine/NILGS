@@ -11,6 +11,15 @@ export type ApplicationState =
 
 export type FieldKind = 'TEXT' | 'LONG_TEXT' | 'CHOICE'
 
+/**
+ * The case's registration in the DEMO register (ADR-042 §4, step 6) and, after it (step 7, §6), its DEMO notice of
+ * registration once issued and the day it was collected; never who collected it.
+ */
+export interface Registration {
+  titleNumber: string; registeredAt: string; kind?: 'CREATION' | 'TRANSFER'
+  noticeNumber?: string | null; noticeIssuedAt?: string | null; collectedOn?: string | null
+}
+
 export interface FieldOption { code: string; labelFr: string; labelEn: string }
 
 export interface FieldSpec {
@@ -110,7 +119,7 @@ export interface Application {
   procedureInstructions?: { stages: string[]; action: string | null; at: string; pending: boolean }[]
   /** "Registered: DEMO-TF-…" once the case's title is registered (ADR-042 §4); never a title document. */
   /** The title the case was registered on (ADR-042): created (CREATION) or transferred (TRANSFER, step 6). */
-  registration?: { titleNumber: string; registeredAt: string; kind?: 'CREATION' | 'TRANSFER' } | null
+  registration?: Registration | null
   declaration?: Declaration | null
   declarationProblems?: string[]
   parties?: CaseParty[]
@@ -154,6 +163,22 @@ export interface Written { id: string; reference: string | null; state: Applicat
 
 /** A parcel reference's shape (the server also checks its check character). */
 export const PARCEL_REFERENCE = /^DEMO-PCL-[A-Z0-9]{2,16}-[0-9]{4}-[0-9]{6}-[0-9A-Z]$/
+
+/**
+ * Whether a parcel reference is well formed and its last character checks it (ISO/IEC 7064 MOD 37,36 over 0-9 A-Z,
+ * hyphens ignored, as the server's CheckCharacter): a mistyped reference is said while the applicant types it.
+ */
+export function isParcelReference(reference: string): boolean {
+  if (!PARCEL_REFERENCE.test(reference)) return false
+  const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+  let p = 36
+  for (const c of reference.slice(0, -2).replace(/-/g, '')) {
+    let s = (p + alphabet.indexOf(c)) % 36
+    if (s === 0) s = 36
+    p = (2 * s) % 37
+  }
+  return alphabet[(37 - p) % 36] === reference.slice(-1)
+}
 
 export const applicationsApi = {
   types: () => call<ApplicationType[]>('GET', '/application-types'),

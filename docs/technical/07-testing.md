@@ -121,6 +121,27 @@ The reconsideration of an approved case (ADR-043 step 5b, V36):
 - **Vitest:** `CaseEvidence.test.tsx`; the exception, the expired document and the term in `parties.test.tsx` and
   `DeclarationEditor.test.tsx`.
 
+The notice of registration and the collection (ADR-042 step 7, V38):
+- **pgTAP `35`** (35 more, after its case is registered): who issues the notice and what it prints, checked against the
+  register; once per inscription; the applicant's statuses; every refusal of the collection, then a holder in person;
+  once per case; append-only; the privileges.
+- **`CaseRegistrationIT`:** the notice issued after the registration commits, downloaded and verified as authentic, a
+  retry giving the same notice, the collection; with `@MockitoSpyBean KeyService` refusing the issuance key during a
+  TRANSFER's last signature, the registration stands, no notice is issued, and retries once custody is back issue one.
+- **Vitest:** the applicant's statuses; the procedure panel's retry and both kinds of collection.
+
+After the owner's review of step 7 (21 Nov 2026):
+- **pgTAP `35`** (142 in all): the notice's guard runs as its caller and answers whoever may not issue alike; a revoked
+  notice is not handed over, its first operation is spent, a new notice names it, once; a holder corrected by a
+  CORRECTION is the one handed over; the second officer's confirmation (never the recorder, the number typed must be the
+  one recorded), the rejection and the record again, final once confirmed.
+- **`CaseRegistrationIT`, `IssuanceIT`:** a revoked notice and a revoked acknowledgment are no longer served (409), the
+  revoked notice verifies as revoked by file and number, and a counter officer issues a new one; the confirmation and the
+  rejection through the API.
+- **e2e `tests/procedures.ts`** (step 8): both procedures from submission to collection, in the browser, with the third
+  conservator, the revocation and the new notice, the representative, and key custody withheld by a drill: e2e.sh runs
+  `bao-init` with `SNIGF_BAO_DRILL_ISSUANCE=withheld` when the journey asks through `/out`, then without it.
+
 Procedure B's mutation totale (ADR-042 step 6, V37):
 - **pgTAP `39_procedure_mutation.sql`:** the transfer declaration; the opening's refusals and the title resolved, never
   changed; the deposit naming a case and its refusals; D45 (a co-owner left out); the verification's record, the duty

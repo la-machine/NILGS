@@ -37,7 +37,7 @@ export function ProcedureQueuePage({ ctx }: { ctx: PageContext }) {
           action={<Button icon="refresh" onClick={() => setAttempt(attempt + 1)}>{texts.common.retry}</Button>}>{null}</EmptyState>
       )}
       {!failure && rows === null && <Skeleton lines={5} />}
-      {rows && rows.length === 0 && <EmptyState icon="checkCircle" title={k.queueEmpty}>{null}</EmptyState>}
+      {rows && rows.length === 0 && <EmptyState icon="checkCircle" title={k.queueEmpty}>{k.queueEmptyText}</EmptyState>}
       {rows && rows.length > 0 && (
         <Card title={k.title} icon="file">
           <table className="table" data-procedure-queue>

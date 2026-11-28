@@ -16,6 +16,7 @@ import { errorMessage } from '../../shared/ui/errorMessage'
 import { DOCUMENT_CATEGORIES, REASON_MAX, REASON_MIN, registerApi } from './api'
 import type { DepositDocument, DocumentReplacement } from './api'
 import { REPLACEMENT_TONE } from './tones'
+import { FileInput } from '../../shared/ui/FileInput'
 
 /** A refused file says why, in the words an application's documents use (ADR-033). */
 function refusal(texts: Texts, error: unknown): string {
@@ -154,7 +155,7 @@ export function DepositDocuments({ texts, lang, transactionId, open, canAdd, can
                 {open && canAdd && d.replacedById === null && !pending && (
                   <label className="small">
                     {fill(k.replaceFile, { name: d.originalName })}{' '}
-                    <input type="file" accept=".pdf,.jpg,.jpeg,.png" disabled={busy}
+                    <FileInput accept=".pdf,.jpg,.jpeg,.png" disabled={busy}
                       onChange={(e) => { const chosen = e.target.files?.[0]; e.target.value = ''; if (chosen) void ask(d, chosen) }} />
                   </label>
                 )}
@@ -171,7 +172,7 @@ export function DepositDocuments({ texts, lang, transactionId, open, canAdd, can
             </select>
           </Field>
           <Field label={k.documentFile} hint={k.documentFileHint}>
-            <input key={chooser} type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            <FileInput key={chooser} accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </Field>
           <div className="form-actions start"><Button icon="plus" onClick={add} busy={busy} disabled={busy || !file}>{k.addDocument}</Button></div>
         </div>

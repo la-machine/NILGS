@@ -716,9 +716,9 @@ details[open] > summary > .disclosure-icon {
   border-bottom: 1px solid var(--grey-100);
 }
 
-.card-body > .request-list > .request:first-child { padding-top: 0; }
+.card-body:not(.flush) > .request-list > .request:first-child { padding-top: 0; }
 .request:last-child { border-bottom: 0; }
-.card-body > .request-list > .request { padding-left: 0; padding-right: 0; }
+.card-body:not(.flush) > .request-list > .request { padding-left: 0; padding-right: 0; }
 
 .request.stacked {
   display: grid;
@@ -2089,3 +2089,58 @@ textarea.mono {
   .simulated-notice { border: 2px solid var(--print-ink); color: var(--print-ink) !important; background: var(--print-paper) !important; font-size: 14pt; }
   .demo-banner { display: block !important; }
 }
+
+/* The persons of a case (ADR-043): one framed block per person, roles as a row of checkboxes, shares on one line */
+.declared-persons { display: grid; gap: var(--space-4); }
+.role-choices { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin-top: var(--space-1); }
+.share-row { align-items: center; }
+.share-owner { min-width: 10rem; font-weight: var(--weight-medium); }
+.share-part { width: 4.5rem; text-align: center; }
+.scroll-target { scroll-margin-top: 5.5rem; outline: none; }
+@media (max-width: 40rem) {
+  .declared-persons .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .share-owner { flex-basis: 100%; }
+}
+
+/* Choosing what to apply for: one row per type, with what it is for and what to prepare */
+.type-choices { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.type-choice { align-items: flex-start; padding: var(--space-4); }
+.type-choice .action-tile-chevron { align-self: center; }
+.type-needs { margin-top: var(--space-1); }
+
+/* A field's confirmation, the counterpart of .field-error */
+.field-success { margin: 0; flex-basis: 100%; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-success); }
+
+/* In a row of actions, the one set apart at the start (deleting a draft, far from submitting it) */
+.form-actions > .push-start { margin-right: auto; }
+
+/* Where a case stands: when the next step is the applicant's, it stands out */
+.tracking-yours { margin: 0; padding: var(--space-2) var(--space-3); border-left: 3px solid var(--color-warning); background: var(--color-warning-soft); border-radius: var(--radius); }
+
+/* Phone width: a long button label wraps rather than pushing its card past the screen */
+@media (max-width: 40rem) {
+  .btn { white-space: normal; text-align: center; }
+  .card-body > * { min-width: 0; }
+}
+
+/* Choosing a file (FileInput): a button in the page's language and the names chosen */
+.file-chooser { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
+.file-chooser-names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); }
+
+/* A long page's sections at its top (SectionNav); each section scrolls in below the top bar */
+.section-nav { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.section-nav-link { padding: var(--space-1) var(--space-3); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-primary); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 999px; cursor: pointer; }
+.section-nav-link:hover { border-color: var(--color-primary); background: var(--color-primary-soft); }
+.section-nav-link:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.section-anchor { display: grid; gap: var(--space-5); scroll-margin-top: 5.5rem; outline: none; }
+
+/* A choice of two or three ways, side by side (entering a boundary as a list or as GeoJSON) */
+.segmented { display: grid; gap: var(--space-1); }
+.segmented-options { display: inline-flex; flex-wrap: wrap; width: fit-content; max-width: 100%; border: 1px solid var(--color-border-strong); border-radius: var(--radius); overflow: hidden; }
+.segmented-option { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); font-weight: var(--weight-medium); cursor: pointer; background: var(--color-surface); }
+.segmented-option + .segmented-option { border-left: 1px solid var(--color-border-strong); }
+/* The radio covers its label, invisible: the click lands on the control itself. */
+.segmented-option input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.segmented-option.selected { color: var(--color-text-inverse); background: var(--color-primary); }
+.segmented-option:has(input:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.field-error-explained { margin: 0; font-size: var(--text-sm); color: var(--color-danger); }

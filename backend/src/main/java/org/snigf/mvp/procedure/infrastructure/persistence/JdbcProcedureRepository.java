@@ -220,6 +220,57 @@ class JdbcProcedureRepository implements ProcedureRepository {
     }
 
     @Override
+    public Optional<Procedure.Collection> collection(UUID applicationId) {
+        return jdbc.sql("SELECT *, holders::text AS holders_json FROM procedure_case_collection(:id)").param("id", applicationId)
+                .query((rs, n) -> {
+                    List<Procedure.CollectionHolder> holders = new java.util.ArrayList<>();
+                    for (tools.jackson.databind.JsonNode h : json.readTree(rs.getString("holders_json"))) {
+                        holders.add(new Procedure.CollectionHolder(UUID.fromString(h.path("party").asString("")), h.path("name").asString(""),
+                                h.path("identityKind").asString(""), h.path("interest").asString(""), h.path("shareNum").asInt(),
+                                h.path("shareDen").asInt()));
+                    }
+                    java.sql.Date on = rs.getDate("delivered_on");
+                    java.sql.Timestamp confirmed = rs.getTimestamp("delivery_confirmed_at");
+                    Procedure.Delivery delivery = on == null ? null : new Procedure.Delivery(rs.getString("delivery_status"), on.toLocalDate(),
+                            rs.getString("recipient_kind"), rs.getString("recipient_name"), rs.getString("recipient_identity_kind"),
+                            rs.getString("holder_name"), rs.getString("authority_reference"), rs.getString("delivery_recorded_by_name"),
+                            rs.getTimestamp("delivery_recorded_at").toInstant(), rs.getString("delivery_confirmed_by_name"),
+                            confirmed == null ? null : confirmed.toInstant());
+                    java.sql.Timestamp issued = rs.getTimestamp("notice_issued_at");
+                    return new Procedure.Collection(rs.getString("kind"), rs.getString("title_number"), rs.getInt("inscription_number"),
+                            rs.getTimestamp("registered_at").toInstant(), rs.getBoolean("delivery_required"), rs.getString("notice_number"),
+                            rs.getString("notice_status"), issued == null ? null : issued.toInstant(), rs.getBoolean("may_issue_notice"),
+                            holders, delivery, rs.getInt("rejected_records"), rs.getString("delivery_problem"), rs.getString("confirm_problem"),
+                            rs.getString("reject_problem"));
+                })
+                .optional();
+    }
+
+    @Override
+    public UUID recordDelivery(UUID applicationId, Procedure.NewDelivery d) {
+        return jdbc.sql("""
+                        SELECT procedure_delivery_record(:id, CAST(:on AS date), CAST(:kind AS text), CAST(:holder AS uuid), CAST(:name AS text),
+                                                         CAST(:identityKind AS text), CAST(:identityNumber AS text), CAST(:authority AS text))""")
+                .param("id", applicationId).param("on", d.deliveredOn() == null ? null : d.deliveredOn().toString())
+                .param("kind", d.recipientKind()).param("holder", d.holder() == null ? null : d.holder().toString())
+                .param("name", d.recipientName()).param("identityKind", d.identityKind()).param("identityNumber", d.identityNumber())
+                .param("authority", d.authorityReference())
+                .query(UUID.class).single();
+    }
+
+    @Override
+    public UUID confirmDelivery(UUID applicationId, String identityNumber) {
+        return jdbc.sql("SELECT procedure_delivery_confirm(:id, CAST(:number AS text))").param("id", applicationId)
+                .param("number", identityNumber).query(UUID.class).single();
+    }
+
+    @Override
+    public UUID rejectDelivery(UUID applicationId, String reason) {
+        return jdbc.sql("SELECT procedure_delivery_reject(:id, CAST(:reason AS text))").param("id", applicationId)
+                .param("reason", reason).query(UUID.class).single();
+    }
+
+    @Override
     public Optional<Procedure.CaseDeposit> caseDeposit(UUID applicationId) {
         List<Map<String, Object>> rows = jdbc.sql("SELECT * FROM procedure_case_deposit(:id)").param("id", applicationId).query().listOfRows();
         if (rows.isEmpty()) {

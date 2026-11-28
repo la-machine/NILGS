@@ -14,6 +14,28 @@ import java.util.UUID;
  */
 public interface IssuanceRepository {
 
+    /**
+     * What a case's notice of registration prints (V38), for the actor already named when they may issue it; empty before
+     * the case is registered.
+     */
+    Optional<NoticeFacts> registrationNoticeFacts(UUID applicationId);
+
+    /**
+     * A registered case as its notice prints it: never an identity number.
+     *
+     * @param holders each holder's name, interest and share, as the registered inscription holds them
+     */
+    record NoticeFacts(UUID inscriptionId, int inscriptionNumber, String kind, String titleNumber, Instant registeredAt,
+                       String reference, String officeCode, String parcelReference, UUID applicantId, List<Holder> holders) {
+
+        public NoticeFacts {
+            holders = List.copyOf(holders);
+        }
+    }
+
+    record Holder(String name, String interest, int shareNum, int shareDen) {
+    }
+
     /** Serialises issuances of one operation until the end of the transaction. */
     void lockOperation(String operationKey);
 

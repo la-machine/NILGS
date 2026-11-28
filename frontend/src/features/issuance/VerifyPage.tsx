@@ -18,6 +18,7 @@ import { errorMessage } from '../../shared/ui/errorMessage'
 import { issuanceApi, normaliseNumber, NUMBER_PATTERN } from './api'
 import type { Verification } from './api'
 import { OUTCOME_TONE, STATUS_TONE } from './tones'
+import { FileInput } from '../../shared/ui/FileInput'
 
 /** The largest file the server takes for verification (SNIGF_ISSUANCE_MAX_UPLOAD_BYTES). */
 const MAX_BYTES = 2 * 1024 * 1024
@@ -83,7 +84,7 @@ export function VerifyPage({ texts, lang, number: fromAddress }: { texts: Texts;
         <Card title={k.byFileTitle} icon="upload" description={k.byFileIntro}>
           <form className="form" onSubmit={check}>
             <Field label={k.file} hint={k.fileHint} error={fileError}>
-              <input type="file" accept="application/pdf,.pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+              <FileInput accept="application/pdf,.pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             </Field>
             <div className="form-actions start">
               <Button type="submit" variant="primary" icon="checkCircle" busy={busy} disabled={busy || !file || !!fileError}>

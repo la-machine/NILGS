@@ -171,6 +171,17 @@ policy="$(sed -e "s/@TRANSIT@/$TRANSIT/g" \
   -e "s/@KEY_BLIND_INDEX@/$SNIGF_KEY_BLIND_INDEX/g" \
   /etc/snigf/app-policy.hcl.template)"
 echo "$policy" | grep -v '^#' | grep -q '@[A-Z_]*@' && die "unrendered placeholder in the application policy"
+# DEVELOPMENT DRILL ONLY (infra/scripts/e2e.sh, ADR-042 step 8): SNIGF_BAO_DRILL_ISSUANCE=withheld renders the
+# application policy without the issuance key's signing path, so issuing a document fails as if key custody were down
+# while everything else keeps working. Running bao-init again without it restores the full policy (the provisioning
+# fingerprint includes the variable). It only ever removes a capability, never adds one.
+case "${SNIGF_BAO_DRILL_ISSUANCE:-}" in
+  "") ;;
+  withheld)
+    policy="$(printf '%s\n' "$policy" | grep -vF "path \"$TRANSIT/sign/$SNIGF_KEY_DOCUMENT_ISSUANCE\"")"
+    log "DRILL: the issuance key's signing is withheld from the application" ;;
+  *) die "SNIGF_BAO_DRILL_ISSUANCE is 'withheld' or unset" ;;
+esac
 api PUT "sys/policies/acl/$SNIGF_BAO_APP_ROLE" "$(printf '%s' "$policy" | jq -Rs '{policy: .}')" >/dev/null
 
 # Certificate login: the application proves possession of its TLS client key; only

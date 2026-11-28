@@ -51,6 +51,23 @@ export function messages(texts: Texts, lang: Lang, type: ApplicationType | null,
   })
 }
 
+/**
+ * What the browser can tell is missing before a submission, as the server's items: the parcel, and every required field
+ * left empty or answered with no offered choice. The server checks again; this only spares a second round.
+ */
+export function missingItems(type: ApplicationType, values: Record<string, string>, parcel: string, wellFormed: (reference: string) => boolean): string[] {
+  const out: string[] = []
+  const reference = parcel.trim().toUpperCase()
+  if (reference === '') out.push(`MISSING:${PARCEL_FIELD}`)
+  else if (!wellFormed(reference)) out.push('PARCEL_REFERENCE_INVALID')
+  for (const f of type.requirements.fields) {
+    const v = (values[f.key] ?? '').trim()
+    if (f.required && v === '') out.push(`MISSING:${f.key}`)
+    else if (v !== '' && f.kind === 'CHOICE' && !(f.options ?? []).some((o) => o.code === v)) out.push(`NOT_AN_OPTION:${f.key}`)
+  }
+  return out
+}
+
 /** A document category's label in the person's language; its code when the type does not know it. */
 export function documentLabel(lang: Lang, type: ApplicationType | null, code: string): string {
   const category = type?.requirements.documents.find((d) => d.code === code)

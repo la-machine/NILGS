@@ -22,14 +22,17 @@ function who(texts: Texts, step: { actorName: string | null } | { by: Party }): 
   return 'by' in step ? texts.tracking.parties[step.by] : step.actorName ?? texts.completeness.system
 }
 
-export function AnswersCard({ texts, lang, type, data }: { texts: Texts; lang: Lang; type: ApplicationType; data: Record<string, string> }) {
+/** The answers of the form; `staff`: read by the office, so named as the applicant's, not "yours". */
+export function AnswersCard({ texts, lang, type, data, staff = false }: {
+  texts: Texts; lang: Lang; type: ApplicationType; data: Record<string, string>; staff?: boolean
+}) {
   const a = texts.applications
   const shown = (key: string, value: string) => {
     const option = type.requirements.fields.find((f) => f.key === key)?.options?.find((o) => o.code === value)
     return option ? label(lang, option) : value
   }
   return (
-    <Card title={a.answersTitle} icon="file" description={a.answersIntro}>
+    <Card title={staff ? a.answersStaffTitle : a.answersTitle} icon="file" description={staff ? a.answersStaffIntro : a.answersIntro}>
       <dl className="properties">
         {type.requirements.fields.filter((f) => data[f.key]).map((f) => (
           <div key={f.key}><dt>{label(lang, f)}</dt><dd className="pre-line">{shown(f.key, data[f.key])}</dd></div>

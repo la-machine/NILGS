@@ -3,7 +3,7 @@
 // Shared helpers: this run's accounts, a person with their own browser context and
 // virtual security key (Chrome DevTools WebAuthn domain), sign-in through the real screens,
 // and API calls made from the page exactly as the interface makes them (cookies, CSRF).
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import type { Browser, BrowserContext, CDPSession, Locator, Page } from '@playwright/test'
 
@@ -17,8 +17,12 @@ export const RUN = required('E2E_RUN_ID')
 export const OFFICE = required('E2E_OFFICE')
 export const STATE_FILE = `/out/state-${RUN}.json`
 
-/** The accounts of a run; e2e.sh promotes the staff ones between the two phases. */
-export const PEOPLE = ['applicant', 'admin1', 'admin2', 'officer', 'auditor', 'supervisor', 'surveyor', 'intake', 'reviewer', 'decider'] as const
+/**
+ * The accounts of a run; e2e.sh promotes the staff ones between the two phases. The last three serve the procedures
+ * (tests/procedures.ts, ADR-042): a third conservator, a second counter officer and the commission's secretary.
+ */
+export const PEOPLE = ['applicant', 'admin1', 'admin2', 'officer', 'auditor', 'supervisor', 'surveyor', 'intake', 'reviewer', 'decider',
+  'keeper', 'counter', 'secretary'] as const
 /** The notary of the run requests their account on the public form (tests/professionals.ts), not here. */
 export type Who = (typeof PEOPLE)[number] | 'notary'
 
@@ -57,6 +61,29 @@ async function throttled<T extends { status: number; retryAfter: string | null }
   return second
 }
 
+/**
+ * The journey tour (E2E_TOUR=1, for UX review): every screen each person reaches during the journeys, as they reach it,
+ * at most three times per person and screen (ids folded), in /out/tour/journey/<n>-<who>-<screen>.png. It only looks:
+ * a capture that fails (the page closed, a navigation under way) is skipped, never a test failure.
+ */
+let journeyShots = 0
+function journeyTour(who: Who, page: Page) {
+  const seen = new Map<string, number>()
+  page.on('framenavigated', (frame) => {
+    if (frame !== page.mainFrame()) return
+    const hash = new URL(frame.url()).hash || '#/'
+    const screen = hash.split('?')[0].replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/gi, 'id').replace(/DEMO-[A-Z]+-[A-Z0-9-]+/g, 'ref')
+      .replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'home'
+    const n = (seen.get(screen) ?? 0) + 1
+    seen.set(screen, n)
+    if (n > 3) return
+    setTimeout(() => {
+      const at = String(++journeyShots).padStart(3, '0')
+      page.screenshot({ path: `/out/tour/journey/${at}-${who}-${screen}-${n}.png`, fullPage: true }).catch(() => undefined)
+    }, 1500)
+  })
+}
+
 /** The signed-in shell's mark: the dashboard greets the person. */
 export const SIGNED_IN = /^Welcome, /
 
@@ -76,6 +103,7 @@ export class Person {
     await cdp.send('WebAuthn.enable', { enableUI: false })
     const person = new Person(who, context, page, cdp)
     person.authenticator = await person.addAuthenticator()
+    if (process.env.E2E_TOUR === '1') journeyTour(who, page)
     return person
   }
 
@@ -178,6 +206,37 @@ export class Person {
     await expect(this.page.getByRole('button', { name: 'Sign in' })).toBeVisible()
   }
 
+  /**
+   * A multipart call from the page, as the interface sends a form with files: text fields (repeated names allowed), JSON
+   * parts and files, with the session cookie and the CSRF header.
+   */
+  async upload(path: string, parts: { fields?: [string, string][]; json?: Record<string, unknown>; files?: { field: string; name: string; type: string; bytes: Buffer }[] },
+               extra: Record<string, string> = {}): Promise<{ status: number; body: any }> {
+    const payload = {
+      fields: parts.fields ?? [],
+      json: Object.entries(parts.json ?? {}).map(([name, value]) => [name, JSON.stringify(value)]),
+      files: (parts.files ?? []).map((f) => ({ field: f.field, name: f.name, type: f.type, base64: f.bytes.toString('base64') })),
+    }
+    const { status, body } = await throttled(this.who, `POST ${path}`, () => this.page.evaluate(async ({ path, payload, extra }) => {
+      const csrf = await (await fetch('/api/v1/auth/csrf')).json()
+      const cookie = document.cookie.split(';').map((c) => c.trim().split('='))
+        .find(([name]) => name === csrf.cookieName)
+      const headers: Record<string, string> = { ...extra }
+      if (cookie) headers[csrf.headerName] = decodeURIComponent(cookie[1])
+      const form = new FormData()
+      for (const [name, value] of payload.fields) form.append(name, value)
+      for (const [name, value] of payload.json) form.append(name, new Blob([value], { type: 'application/json' }))
+      for (const f of payload.files) {
+        const bytes = Uint8Array.from(atob(f.base64), (c) => c.charCodeAt(0))
+        form.append(f.field, new File([bytes], f.name, { type: f.type }))
+      }
+      const response = await fetch(`/api/v1${path}`, { method: 'POST', headers, body: form })
+      const text = await response.text()
+      return { status: response.status, retryAfter: response.headers.get('Retry-After'), body: text ? JSON.parse(text) : null }
+    }, { path, payload, extra }))
+    return { status, body }
+  }
+
   /** A call from the page, with the session cookie and the CSRF header, as the interface sends it. */
   async api(method: string, path: string, body?: unknown, extra: Record<string, string> = {}): Promise<{ status: number; body: any }> {
     const { status, body: answer } = await throttled(this.who, `${method} ${path}`, () => this.page.evaluate(async ({ method, path, body, extra }) => {
@@ -213,4 +272,28 @@ export class Person {
     else await dialog.locator('button[type="submit"]').click()
     await expect(dialog).toHaveCount(0)
   }
+}
+
+/** The interface again from its start page, signed in (a person whose session ended signs in again). */
+export async function ready(person: Person) {
+  await person.home()
+  const signIn = person.page.getByRole('button', { name: 'Sign in' })
+  await expect(signIn.or(person.heading(SIGNED_IN))).toBeVisible()
+  if (await signIn.isVisible()) await person.signIn()
+}
+
+/**
+ * Asks infra/scripts/e2e.sh, through the shared /out folder, to withhold the issuance key from the application in key
+ * custody, or to restore it (a DEMO drill of ADR-042's risk: custody unavailable at registration), and waits until it is
+ * done. Only the document issuance key's signing is withheld; everything else keeps working.
+ */
+export async function custody(state: 'withheld' | 'restored') {
+  writeFileSync(`/out/custody-${RUN}.want`, state)
+  await expect.poll(() => {
+    try {
+      return readFileSync(`/out/custody-${RUN}.state`, 'utf8').trim()
+    } catch {
+      return ''
+    }
+  }, { message: `key custody ${state} by e2e.sh`, timeout: 180_000, intervals: [1_000] }).toBe(state)
 }

@@ -108,6 +108,8 @@ export const issuanceApi = {
   /** Issues the acknowledgment if it is missing; idempotent. */
   issue: (applicationId: string) => call<Acknowledgment>('POST', `${base(applicationId, 'own')}`, {}),
   fileUrl: (applicationId: string, source: AcknowledgmentSource = 'own') => `/api/v1${base(applicationId, source)}/file`,
+  /** The exact PDF of the case's DEMO notice of registration (ADR-042 step 7), for its applicant. */
+  noticeFileUrl: (applicationId: string) => `/api/v1/applications/${encodeURIComponent(applicationId)}/registration-notice/file`,
   verifyNumber: (number: string) => call<Verification>('GET', `/public/verifications/${encodeURIComponent(number)}`),
   verifyFile: (file: File) => {
     const form = new FormData()

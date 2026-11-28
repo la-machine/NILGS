@@ -19,6 +19,6 @@ test('the accounts of this run register through the interface', async ({ page })
     await page.getByLabel('Display name').fill(displayName(who))
     await page.getByLabel('Password').fill(password)
     await page.getByRole('button', { name: 'Create account' }).click()
-    await expect(page.getByText('If the address was new, the account is created.')).toBeVisible()
+    await expect(page.getByText('Account request recorded. Sign in with the password you just chose.', { exact: false })).toBeVisible()
   }
 })

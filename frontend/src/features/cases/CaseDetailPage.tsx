@@ -24,6 +24,7 @@ import type { Review } from '../reviews'
 import { casesApi } from './api'
 import type { Case } from './api'
 import { CompletenessDecision } from './CompletenessDecision'
+import { SectionNav } from '../../shared/ui/SectionNav'
 
 export function CaseDetailPage({ ctx, id }: { ctx: PageContext; id: string }) {
   const { texts, session, lang } = ctx
@@ -68,6 +69,7 @@ export function CaseDetailPage({ ctx, id }: { ctx: PageContext; id: string }) {
   const canAccept = inReview && canAt(session, 'completeness.review', found.officeCode)
   const canRequest = inReview && canAt(session, 'completeness.request-info', found.officeCode)
   const missing = messages(texts, lang, found.type, found.missing)
+  const procedure = ['UNDER_REVIEW', 'PENDING_DECISION', 'APPROVED', 'REFUSED'].includes(found.state)
 
   return (
     <div className="page">
@@ -78,22 +80,37 @@ export function CaseDetailPage({ ctx, id }: { ctx: PageContext; id: string }) {
             {texts.timeline.open}</a>
           : undefined} />
       {decided && <Alert tone="success">{decided}</Alert>}
-      <div className="detail-layout">
+      <SectionNav label={c.sectionsLabel} sections={[
+        { id: 'case-file', label: c.sections.file },
+        ...(needsDeclaration(found.type) ? [{ id: 'case-persons', label: c.sections.persons }] : []),
+        ...(procedure ? [{ id: 'case-procedure', label: c.sections.procedure }] : []),
+        ...(review ? [{ id: 'case-review', label: c.sections.review }] : []),
+        { id: 'case-history', label: c.sections.history },
+      ]} />
+      <div className="detail-layout aside-first">
         <div className="detail-main">
-          <AnswersCard texts={texts} lang={lang} type={found.type} data={found.data} />
+          <div id="case-file" tabIndex={-1} className="section-anchor">
+            <AnswersCard texts={texts} lang={lang} type={found.type} data={found.data} staff />
+          </div>
           <DocumentsPanel texts={texts} lang={lang} applicationId={found.id} editable={false} source="case" />
           <AcknowledgmentCard texts={texts} lang={lang} applicationId={found.id} source="case" />
           {needsDeclaration(found.type) && (
+            <div id="case-persons" tabIndex={-1} className="section-anchor">
             <PartiesPanel key={`parties-${found.version}`} texts={texts} lang={lang} applicationId={found.id} viewerId={session.userId}
               mayRecord={canAt(session, 'application.party.record', found.officeCode)}
               mayCheck={canAt(session, 'application.party.check', found.officeCode)}
               mayAuthorise={canAt(session, 'application.party.exception', found.officeCode)} />
+            </div>
           )}
-          {['UNDER_REVIEW', 'PENDING_DECISION', 'APPROVED', 'REFUSED'].includes(found.state) && (
-            <ProcedurePanel key={found.version} texts={texts} lang={lang} applicationId={found.id} />
+          {procedure && (
+            <div id="case-procedure" tabIndex={-1} className="section-anchor">
+              <ProcedurePanel key={found.version} texts={texts} lang={lang} applicationId={found.id} />
+            </div>
           )}
-          {review && <ReviewRecord texts={texts} lang={lang} review={review} />}
-          <CompletenessCard texts={texts} lang={lang} type={found.type} steps={found.completeness} />
+          {review && <div id="case-review" tabIndex={-1} className="section-anchor"><ReviewRecord texts={texts} lang={lang} review={review} /></div>}
+          <div id="case-history" tabIndex={-1} className="section-anchor">
+            <CompletenessCard texts={texts} lang={lang} type={found.type} steps={found.completeness} />
+          </div>
           <HistoryCard texts={texts} lang={lang} history={found.history} />
         </div>
         <div className="detail-aside">

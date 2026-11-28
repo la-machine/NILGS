@@ -64,9 +64,9 @@ export function ReviewCasePage({ ctx, id }: { ctx: PageContext; id: string }) {
     <div className="page">
       <PageHeader title={found.reference} description={typeName(lang, found.type)} breadcrumbLabel={texts.shell.breadcrumb}
         crumbs={crumbs} meta={<Badge tone={STATE_TONE[review.state]}>{a.states[review.state]}</Badge>} />
-      <div className="detail-layout">
+      <div className="detail-layout aside-first">
         <div className="detail-main">
-          <AnswersCard texts={texts} lang={lang} type={found.type} data={found.data} />
+          <AnswersCard texts={texts} lang={lang} type={found.type} data={found.data} staff />
           <DocumentsPanel texts={texts} lang={lang} applicationId={found.id} editable={false} source="assigned" />
           <ProcedurePanel key={found.version} texts={texts} lang={lang} applicationId={found.id} />
           <CompletenessCard texts={texts} lang={lang} type={found.type} steps={found.completeness} />

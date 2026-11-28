@@ -55,7 +55,8 @@ public class ProcedureService {
      */
     public record ProcedureView(Procedure.CaseHeader header, String procedure, List<StageView> stages, List<String> gate,
                                 List<Procedure.Notice> notices, List<Procedure.Objection> objections, boolean mayRecordObjection,
-                                List<Procedure.Reconsideration> reconsiderations, String reconsiderProblem, Procedure.CaseDeposit caseDeposit) {
+                                List<Procedure.Reconsideration> reconsiderations, String reconsiderProblem, Procedure.CaseDeposit caseDeposit,
+                                Procedure.Collection collection) {
     }
 
     /** A file as received, before its checks. */
@@ -106,7 +107,85 @@ public class ProcedureService {
         return new ProcedureView(header, stages.isEmpty() ? null : stages.getFirst().procedure(), views, procedures.gate(applicationId),
                 procedures.notices(applicationId), procedures.objections(applicationId), procedures.mayRecordObjection(applicationId),
                 procedures.reconsiderations(applicationId), procedures.reconsiderProblem(applicationId, staff.userId()).orElse(null),
-                procedures.caseDeposit(applicationId).orElse(null));
+                procedures.caseDeposit(applicationId).orElse(null), procedures.collection(applicationId).orElse(null));
+    }
+
+    /**
+     * Records the physical collection of a registered case's DEMO notice (ADR-042 step 7, §6): append-only, by a counter
+     * officer of the office who is neither the applicant nor a person of the case, once the notice is valid; it awaits a
+     * second officer's confirmation. A holder collects in person with the identity the register holds for them now; a
+     * representative gives their own name and identity and the reference of their authority document. The database decides
+     * (V38); the identity number is never written to the audit trail ({@code PROCEDURE_DELIVERY_RECORDED}).
+     */
+    @Transactional
+    public ProcedureView recordDelivery(AuthenticatedUser officer, UUID applicationId, Procedure.NewDelivery delivery) {
+        actor.bind(officer.userId());
+        if (delivery == null) {
+            throw refused(applicationId, null, "RECORD_DELIVERY", ProcedureRefused.of("DELIVERY_INVALID"));
+        }
+        UUID id = guarded(applicationId, null, "RECORD_DELIVERY", () -> procedures.recordDelivery(applicationId, delivery));
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("delivery", id.toString());
+        details.put("recipientKind", delivery.recipientKind());
+        details.put("deliveredOn", delivery.deliveredOn().toString());
+        procedures.collection(applicationId).ifPresent(c -> {
+            details.put("notice", c.noticeNumber());
+            details.put("titleNumber", c.titleNumber());
+        });
+        audit.record(AuditEvent.of(AuditAction.PROCEDURE_DELIVERY_RECORDED, AuditOutcome.SUCCESS).withEntity("PROCEDURE_DELIVERY", id)
+                .withEntityRef(procedures.caseHeader(applicationId).map(Procedure.CaseHeader::reference).orElse(null)).withDetails(details));
+        return read(officer, applicationId);
+    }
+
+    /**
+     * A second counter officer confirms the recorded handover (ADR-042 step 7, owner's review of 21 Nov 2026): never its
+     * recorder, nor the applicant or a person of the case; they type the number of the identity they see presented, without
+     * being shown the first, and it must be the one recorded ({@code CONFIRMATION_MISMATCH}). Only then is the case
+     * collected. Audited without the number ({@code PROCEDURE_DELIVERY_CONFIRMED}).
+     */
+    @Transactional
+    public ProcedureView confirmDelivery(AuthenticatedUser officer, UUID applicationId, String identityNumber) {
+        actor.bind(officer.userId());
+        UUID id = guarded(applicationId, null, "CONFIRM_DELIVERY", () -> procedures.confirmDelivery(applicationId, identityNumber));
+        audit.record(AuditEvent.of(AuditAction.PROCEDURE_DELIVERY_CONFIRMED, AuditOutcome.SUCCESS).withEntity("PROCEDURE_DELIVERY", id)
+                .withEntityRef(procedures.caseHeader(applicationId).map(Procedure.CaseHeader::reference).orElse(null))
+                .withDetails(deliveryDetails(applicationId, id)));
+        return read(officer, applicationId);
+    }
+
+    /**
+     * A counter officer of the office, the recorder included, rejects a wrong handover record with a reason; the collection
+     * is then recorded again ({@code PROCEDURE_DELIVERY_REJECTED}, the reason as its reason).
+     */
+    @Transactional
+    public ProcedureView rejectDelivery(AuthenticatedUser officer, UUID applicationId, String reason) {
+        actor.bind(officer.userId());
+        String text = reason == null ? null : reason.strip();
+        Map<String, Object> details = new LinkedHashMap<>();
+        procedures.collection(applicationId).map(Procedure.Collection::delivery).ifPresent(d -> {
+            details.put("recipientKind", d.recipientKind());
+            details.put("deliveredOn", d.deliveredOn().toString());
+        });
+        UUID id = guarded(applicationId, null, "REJECT_DELIVERY", () -> procedures.rejectDelivery(applicationId, text));
+        details.put("delivery", id.toString());
+        audit.record(AuditEvent.of(AuditAction.PROCEDURE_DELIVERY_REJECTED, AuditOutcome.SUCCESS).withEntity("PROCEDURE_DELIVERY", id)
+                .withEntityRef(procedures.caseHeader(applicationId).map(Procedure.CaseHeader::reference).orElse(null))
+                .withReason(truncate(text)).withDetails(details));
+        return read(officer, applicationId);
+    }
+
+    private Map<String, Object> deliveryDetails(UUID applicationId, UUID delivery) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("delivery", delivery.toString());
+        procedures.collection(applicationId).ifPresent(c -> {
+            if (c.delivery() != null) {
+                details.put("recipientKind", c.delivery().recipientKind());
+                details.put("deliveredOn", c.delivery().deliveredOn().toString());
+            }
+            details.put("notice", c.noticeNumber());
+            details.put("titleNumber", c.titleNumber());
+        });
+        return details;
     }
 
     /**

@@ -181,8 +181,8 @@ export const registerApi = {
 
 /** Which signing act this person may perform on a proposal now, if any. */
 export function signingActFor(i: Inscription, viewerId: string): SigningAct | null {
-  // A CREATION from a case is signed by two conservators (ADR-043 D40).
-  const dual = DUAL_CONTROL.includes(i.kind) || (i.kind === 'CREATION' && !!i.applicationId)
+  // A CREATION or a TRANSFER from a case is signed by two conservators (ADR-043 D40, ADR-042 D46).
+  const dual = DUAL_CONTROL.includes(i.kind) || ((i.kind === 'CREATION' || i.kind === 'TRANSFER') && !!i.applicationId)
   if (i.status === 'PROPOSED') {
     if (!dual) return 'register'
     return i.proposedBy === viewerId ? 'request-confirmation' : null

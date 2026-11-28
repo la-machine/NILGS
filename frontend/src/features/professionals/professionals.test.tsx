@@ -311,7 +311,7 @@ describe('the administrators\' pages', () => {
     const rows = await waitFor(() => { const r = document.querySelectorAll('[data-professional]'); expect(r).toHaveLength(2); return r })
     expect(directory).toHaveBeenCalledWith({ q: 'Hélène', status: 'ACTIVE', profession: '', office: 'YDE1', pending: 'CHANGE' }, 1)
     expect(rows[0].getAttribute('data-professional')).toBe('b@demo.invalid')
-    expect(screen.getByText('120 account(s)')).toBeTruthy()
+    expect(screen.getByText('120 accounts')).toBeTruthy()
     expect(screen.getByText('Page 2 of 3')).toBeTruthy()
     expect(screen.getByText('Newest account first.')).toBeTruthy()
     expect((screen.getByLabelText('Search: address, name, chamber or registration number') as HTMLInputElement).value).toBe('Hélène')

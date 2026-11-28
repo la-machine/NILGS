@@ -12,11 +12,16 @@
 #    --if-absent: real imagery is never replaced);
 # 4. runs the journeys (project "flows"): sign-in with virtual security keys, four-eyes role
 #    assignment and custom role, special grant, audit verification, recovery, then parcels and
-#    their three map views, the DEMO land register, and professional accounts (a notary requests
-#    their account on the public form during the run: not registered or promoted here).
+#    their three map views, the DEMO land register, professional accounts (a notary requests
+#    their account on the public form during the run: not registered or promoted here), and the
+#    procedures from submission to collection (ADR-042): an immatriculation and a transfer, each
+#    registered by two conservators who never handled it, so a third conservator handles each.
+#    While the journeys run, a watcher answers their request to withhold the issuance key in key
+#    custody and to restore it (SNIGF_BAO_DRILL_ISSUANCE, infra/openbao/bao-init.sh); the key is
+#    restored however the run ends.
 # Reports and traces land in e2e/out/ (git-ignored). Each run uses new accounts, so the
-# registration limit (SNIGF_RATE_REGISTER_PER_HOUR, 10 in development) allows one run per
-# hour from this machine.
+# registration limit (SNIGF_RATE_REGISTER_PER_HOUR, 15 in development; a run registers thirteen)
+# allows one run per hour from this machine.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -37,8 +42,39 @@ mkdir -p e2e/out
 # On Linux the bind mount keeps host ownership: the container's user (pwuser, 1001) must be
 # able to write reports there. Only reports and the 0600 state file are written.
 chmod a+rwx e2e/out 2>/dev/null || true
-# The run's random password is a test credential: removed however the run ends.
-trap 'rm -f "e2e/out/state-$RUN.json"' EXIT
+# The custody drill's handshake with the journeys (tests/support.ts, custody()): they write what
+# they want, the watcher does it, then writes what is done.
+WANT="e2e/out/custody-$RUN.want"
+DONE="e2e/out/custody-$RUN.state"
+WATCHER=""
+restore_custody() {
+  if [[ "$(cat "$DONE" 2>/dev/null || true)" == "withheld" ]]; then
+    docker compose run --rm bao-init >/dev/null && echo restored > "$DONE"
+  fi
+}
+watch_custody() {
+  while true; do
+    want="$(cat "$WANT" 2>/dev/null || true)"
+    if [[ -n "$want" && "$want" != "$(cat "$DONE" 2>/dev/null || true)" ]]; then
+      case "$want" in
+        withheld) docker compose run --rm -e SNIGF_BAO_DRILL_ISSUANCE=withheld bao-init >/dev/null ;;
+        restored) docker compose run --rm bao-init >/dev/null ;;
+        *) echo "custody drill: unknown request '$want'" >&2; exit 1 ;;
+      esac
+      echo "$want" > "$DONE"
+      echo "== custody drill: issuance key $want"
+    fi
+    sleep 1
+  done
+}
+# The run's random password is a test credential: removed however the run ends; the issuance
+# key is restored in custody whatever happened.
+cleanup() {
+  if [[ -n "$WATCHER" ]]; then kill "$WATCHER" 2>/dev/null || true; fi
+  restore_custody
+  rm -f "e2e/out/state-$RUN.json" "$WANT" "$DONE"
+}
+trap cleanup EXIT
 echo "== e2e run $RUN"
 
 docker compose --profile e2e build e2e
@@ -66,9 +102,17 @@ promote supervisor DOCUMENT_OFFICER
 # Two conservators of the office (ADR-040): dual control needs a second person.
 promote officer CONSERVATOR
 promote surveyor CONSERVATOR
+# The procedures (ADR-042): a third conservator, since whoever handled a case never registers it
+# and each registration needs two signatures; a second counter officer, who checks the persons
+# of a case and confirms each collection; the commission's secretary, who records its report.
+promote keeper CONSERVATOR
+promote counter INTAKE_OFFICER
+promote secretary COMMISSION_SECRETARY
 
 bash infra/scripts/maps-synthetic-imagery.sh --if-absent
 
+watch_custody &
+WATCHER=$!
 # E2E_TOUR=1 also captures the design tour (e2e/out/tour/, tests/tour.ts).
 docker compose --profile e2e run --rm -e E2E_RUN_ID="$RUN" -e E2E_TOUR="${E2E_TOUR:-0}" e2e --project=flows
 echo "== e2e run $RUN passed; report: e2e/out/report/index.html"

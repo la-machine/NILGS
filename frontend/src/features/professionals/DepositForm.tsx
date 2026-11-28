@@ -16,6 +16,7 @@ import { Alert, Badge } from '../../shared/ui/Feedback'
 import { DEPOSIT_KINDS, DEPOSITOR_KINDS, depositProblems, depositsApi, DOCUMENT_CATEGORIES, IDENTITY_KINDS, MAX_FILES } from './api'
 import type { DepositFile, NewDepositor, TitleLookup } from './api'
 import { refusal } from './tones'
+import { FileInput } from '../../shared/ui/FileInput'
 
 export function TitleLookupForm({ texts, onFound }: { texts: Texts; onFound: (title: TitleLookup | null) => void }) {
   const p = texts.professionals
@@ -172,7 +173,7 @@ export function DepositForm({ texts, title, capacity, onDeposited }: {
           </ul>
         )}
         <Field label={p.chooseFiles}>
-          <input key={chooser} type="file" multiple accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => add(e.target.files)} />
+          <FileInput key={chooser} multiple accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => add(e.target.files)} />
         </Field>
       </fieldset>
       {problems.length > 0 && (files.length > 0 || client.fullName || client.identityNumber) && (

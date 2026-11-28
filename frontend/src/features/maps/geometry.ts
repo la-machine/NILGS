@@ -123,6 +123,28 @@ export interface GeometryFacts {
   openRings: number
   /** Coordinates that do not look like the chosen system (metres given as degrees, or the reverse). */
   unitMismatch: boolean
+  /** Rings whose edges cross one another (the corners out of order, a bow-tie): the server will refuse them. */
+  crossings: number
+  /** Rings with fewer than three distinct corners. */
+  tooFew: number
+}
+
+/** Whether segments a-b and c-d cross at a point inside both (touching at an end is not crossing). */
+function segmentsCross(a: number[], b: number[], c: number[], d: number[]): boolean {
+  const side = (p: number[], q: number[], r: number[]) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]))
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0
+}
+
+/** Whether two edges of a ring that do not share a corner cross. A hint only: PostGIS decides. */
+function ringCrosses(ring: number[][]): boolean {
+  const n = ring.length - 1
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue
+      if (segmentsCross(ring[i], ring[i + 1], ring[j], ring[j + 1])) return true
+    }
+  }
+  return false
 }
 
 function isPosition(value: unknown): value is number[] {
@@ -137,6 +159,8 @@ export function inspect(geometry: unknown, srid: number): GeometryFacts | null {
   const coordinates: MultiPolygon = []
   let vertices = 0
   let openRings = 0
+  let crossings = 0
+  let tooFew = 0
   for (const polygon of polygons) {
     if (!Array.isArray(polygon) || polygon.length === 0) return null
     const rings: number[][][] = []
@@ -144,8 +168,12 @@ export function inspect(geometry: unknown, srid: number): GeometryFacts | null {
       if (!Array.isArray(ring) || !ring.every(isPosition) || ring.length < 2) return null
       const positions = ring.map((p) => [p[0], p[1]])
       const [first, last] = [positions[0], positions[positions.length - 1]]
-      if (first[0] !== last[0] || first[1] !== last[1]) openRings++
+      const closed = first[0] === last[0] && first[1] === last[1]
+      if (!closed) openRings++
       vertices += Math.max(positions.length - 1, 0)
+      const corners = new Set((closed ? positions.slice(0, -1) : positions).map((q) => `${q[0]} ${q[1]}`))
+      if (corners.size < 3) tooFew++
+      else if (closed && ringCrosses(positions)) crossings++
       rings.push(positions)
     }
     coordinates.push(rings)
@@ -153,7 +181,7 @@ export function inspect(geometry: unknown, srid: number): GeometryFacts | null {
   const box = extent(coordinates)
   const degreesLike = Math.abs(box.minX) <= 180 && Math.abs(box.maxX) <= 180 && Math.abs(box.minY) <= 90 && Math.abs(box.maxY) <= 90
   const unitMismatch = srid === 4326 ? !degreesLike : degreesLike
-  return { type: g.type, coordinates, polygons: coordinates.length, vertices, openRings, unitMismatch }
+  return { type: g.type, coordinates, polygons: coordinates.length, vertices, openRings, unitMismatch, crossings, tooFew }
 }
 
 /** Planar area of a multipolygon in metres: outer rings minus holes. Indicative only. */

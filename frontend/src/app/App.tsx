@@ -169,7 +169,7 @@ export function App() {
         <div className="auth-card auth-loading"><Spinner label={texts.shell.loading} /></div>
       )}
       {screen.name === 'login' && (
-        <LoginScreen texts={texts} busy={busy}
+        <LoginScreen key={screen.email ?? ''} texts={texts} busy={busy} initialEmail={screen.email}
           onSubmit={(email, password) => run(async () => {
             setInfo(null)
             await follow((await authApi.login(email, password)).nextStep)
@@ -181,7 +181,7 @@ export function App() {
         <RegisterScreen texts={texts} busy={busy} lang={lang}
           onSubmit={(body) => run(async () => {
             await authApi.register(body)
-            setScreen({ name: 'login' })
+            setScreen({ name: 'login', email: body.email })
             setInfo(texts.registered)
           })}
           onBack={() => { setError(null); setScreen({ name: 'login' }) }} />

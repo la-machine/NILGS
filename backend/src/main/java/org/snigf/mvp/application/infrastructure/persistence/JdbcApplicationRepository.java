@@ -78,9 +78,16 @@ class JdbcApplicationRepository implements ApplicationRepository {
 
     @Override
     public Optional<Tracking.Registration> registration(UUID applicationId) {
-        return jdbc.sql("SELECT title_number, registered_at, kind FROM application_registration(:id)").param("id", applicationId)
-                .query((rs, n) -> new Tracking.Registration(rs.getString("title_number"), rs.getTimestamp("registered_at").toInstant(),
-                        rs.getString("kind")))
+        return jdbc.sql("""
+                        SELECT title_number, registered_at, kind, notice_number, notice_issued_at, collected_on
+                          FROM application_registration(:id)""").param("id", applicationId)
+                .query((rs, n) -> {
+                    java.sql.Timestamp issued = rs.getTimestamp("notice_issued_at");
+                    java.sql.Date collected = rs.getDate("collected_on");
+                    return new Tracking.Registration(rs.getString("title_number"), rs.getTimestamp("registered_at").toInstant(),
+                            rs.getString("kind"), rs.getString("notice_number"), issued == null ? null : issued.toInstant(),
+                            collected == null ? null : collected.toLocalDate());
+                })
                 .optional();
     }
 

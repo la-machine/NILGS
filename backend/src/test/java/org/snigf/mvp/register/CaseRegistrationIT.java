@@ -10,16 +10,23 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.snigf.mvp.application.ApplicantPayloadSchema;
 import org.snigf.mvp.application.CaseFlowIntegrationTest;
 import org.snigf.mvp.document.DocumentFixtures;
+import org.snigf.mvp.keys.KeyService;
+import org.snigf.mvp.keys.KeyServiceException;
+import org.snigf.mvp.keys.SigningKey;
 import org.snigf.mvp.support.PostgisDatabase;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import tools.jackson.databind.JsonNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -35,10 +42,22 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * the title's number only; registration issues no document; a second CREATION, an objection afterwards, a conservator who
  * handled the case and a case of the generic type are refused. The signatures are genuine (webauthn4j emulators), and the
  * title verifies, so the signed bytes naming the case agree between the database and the code.
+ *
+ * <p>Step 7 (§6): after the registration commits, the DEMO notice of registration is issued once, for the applicant, who
+ * downloads it; it verifies publicly; a retry returns it. Revoked by the document officer, it is no longer served nor
+ * handed over, verifies as REVOKED by its file and its number, and a counter officer's request issues one new notice,
+ * naming it. A counter officer records its collection by the holder in person, presenting the identity the register holds,
+ * and a second officer confirms it by typing the identity presented, never the recorder. With key custody down, the
+ * registration still stands, no notice is issued, and a counter officer's retry issues exactly one once custody is back;
+ * that case's representative collects, a first record is rejected by the second officer and recorded again.
  */
 class CaseRegistrationIT extends CaseFlowIntegrationTest {
 
     private static final String REGISTER = "/api/v1/register";
+
+    /** The real key service, made to fail for the issuance key only when a test says so. */
+    @MockitoSpyBean
+    KeyService keys;
 
     /** A conservator with their key in hand. */
     private record Conservator(UUID id, Browser browser, Authenticator key) {
@@ -356,13 +375,141 @@ class CaseRegistrationIT extends CaseFlowIntegrationTest {
         assertThat(json.readTree(conservator.browser().send(get(REGISTER + "/titles/" + title + "/verification")).getContentAsString())
                 .path("intact").asBoolean()).as("restored, it verifies again").isTrue();
 
-        // A case is not a title, and registering issues nothing.
+        // A case is not a title. Once the registration commits, the DEMO notice of registration is issued, and nothing else (§6,
+        // D27, D29): no title document.
         JsonNode mine = json.readTree(applicant.send(get(APPS + "/" + id)).getContentAsString());
         assertThat(mine.path("state").asString("")).isEqualTo("APPROVED");
         assertThat(mine.path("registration").path("titleNumber").asString("")).isEqualTo(number);
+        String notice = mine.path("registration").path("noticeNumber").asString("");
+        assertThat(notice).as("the notice is issued after the registration").matches("SNIGF-[0-9A-HJKMNP-TV-Z]{26}");
+        assertThat(mine.path("registration").path("collectedOn").isNull()).isTrue();
         ApplicantPayloadSchema.assertSafe(mine, "Approved immatriculation, procedure complete");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM issued_document WHERE subject_id = ?::uuid AND doc_type <> 'DEMO_SUBMISSION_ACKNOWLEDGMENT'",
-                Integer.class, id)).as("no title document, no notice yet (D27, D29)").isZero();
+        assertThat(superuserText("SELECT count(*) FROM snigf.issued_document WHERE subject_id = '" + UUID.fromString(id) + "'"
+                + " AND doc_type = 'DEMO_REGISTRATION_NOTICE'")).isEqualTo("1");
+        assertThat(superuserText("SELECT count(*) FROM snigf.issued_document WHERE subject_id = '" + UUID.fromString(id) + "'"
+                + " AND doc_type NOT IN ('DEMO_SUBMISSION_ACKNOWLEDGMENT', 'DEMO_REGISTRATION_NOTICE')")).as("no title document").isEqualTo("0");
+        assertThat(superuserText("SELECT issued_to::text FROM snigf.issued_document WHERE number = '" + notice + "'"))
+                .as("for the applicant, the representative who owns nothing")
+                .isEqualTo(superuserText("SELECT applicant_id::text FROM snigf.application WHERE id = '" + UUID.fromString(id) + "'"));
+        MockHttpServletResponse pdf = applicant.send(get(APPS + "/" + id + "/registration-notice/file"));
+        assertThat(pdf.getStatus()).isEqualTo(200);
+        assertThat(pdf.getContentType()).isEqualTo("application/pdf");
+        assertThat(pdf.getHeader("Content-Disposition")).startsWith("attachment").contains(notice);
+        assertThat(new String(pdf.getContentAsByteArray(), 0, 5, StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+        Browser anyone = new Browser();
+        anyone.csrf();
+        MockHttpServletResponse checked = anyone.send(multipart("/api/v1/public/verifications")
+                .file(new MockMultipartFile("file", "notice.pdf", "application/pdf", pdf.getContentAsByteArray())));
+        JsonNode verdict = json.readTree(checked.getContentAsString());
+        assertThat(verdict.path("outcome").asString("")).as(checked.getContentAsString()).isEqualTo("AUTHENTIC");
+        assertThat(verdict.path("document").path("type").asString("")).isEqualTo("DEMO_REGISTRATION_NOTICE");
+        assertThat(checked.getContentAsString()).doesNotContain(reference, "DEMO Heir", number);
+
+        // A counter officer's retry returns the same notice.
+        SignedIn desk = signedIn("INTAKE_OFFICER");
+        desk.browser().csrf();
+        MockHttpServletResponse retried = desk.browser().send(post("/api/v1/cases/" + id + "/registration-notice"));
+        assertThat(retried.getStatus()).as(retried.getContentAsString()).isEqualTo(200);
+        assertThat(json.readTree(retried.getContentAsString()).path("number").asString("")).isEqualTo(notice);
+
+        // Revoked by the document officer, the notice never appears valid again: not served, not read by the applicant, not
+        // handed over; its file and its number verify as REVOKED. A counter officer then issues a new notice, once, naming it.
+        SignedIn documents = signedIn("DOCUMENT_OFFICER");
+        assertThat(sendJson(documents.browser(), post("/api/v1/issued-documents/" + notice + "/revocation"),
+                "{\"reason\":\"Printed before a check of the holders (synthetic)\"}").getStatus()).isEqualTo(200);
+        MockHttpServletResponse stale = applicant.send(get(APPS + "/" + id + "/registration-notice/file"));
+        assertThat(stale.getStatus()).as("a revoked notice is never downloaded again").isEqualTo(409);
+        assertThat(code(stale)).isEqualTo("DOCUMENT_NOT_VALID");
+        assertThat(desk.browser().send(get("/api/v1/cases/" + id + "/registration-notice/file")).getStatus()).as("... by the office either")
+                .isEqualTo(409);
+        assertThat(json.readTree(applicant.send(get(APPS + "/" + id)).getContentAsString()).path("registration").path("noticeNumber").isNull())
+                .as("the applicant no longer reads it as issued").isTrue();
+        Browser later = new Browser();
+        later.csrf();
+        assertThat(json.readTree(later.send(multipart("/api/v1/public/verifications")
+                .file(new MockMultipartFile("file", "notice.pdf", "application/pdf", pdf.getContentAsByteArray()))).getContentAsString())
+                .path("outcome").asString("")).as("the genuine file, revoked").isEqualTo("REVOKED");
+        assertThat(json.readTree(later.send(get("/api/v1/public/verifications/" + notice)).getContentAsString()).path("outcome").asString(""))
+                .as("... and its number").isEqualTo("REVOKED");
+        JsonNode revoked = json.readTree(desk.browser().send(get(PROCEDURES + "/" + id)).getContentAsString()).path("collection");
+        assertThat(revoked.path("noticeStatus").asString("")).isEqualTo("REVOKED");
+        assertThat(revoked.path("mayIssueNotice").asBoolean()).isTrue();
+        assertThat(revoked.path("deliveryProblem").asString("")).isEqualTo("NOTICE_NOT_ISSUED");
+        assertThat(code(deliver(desk, id, Map.of("deliveredOn", LocalDate.now(java.time.ZoneOffset.UTC).toString(), "recipientKind", "HOLDER",
+                "holder", revoked.path("holders").get(0).path("party").asString(""), "identityKind", "NATIONAL_ID",
+                "identityNumber", "DEMO-ID-HEIR-0003")))).as("a revoked notice is never handed over").isEqualTo("NOTICE_NOT_ISSUED");
+        desk.browser().csrf();
+        MockHttpServletResponse renewed = desk.browser().send(post("/api/v1/cases/" + id + "/registration-notice"));
+        assertThat(renewed.getStatus()).as(renewed.getContentAsString()).isEqualTo(200);
+        String current = json.readTree(renewed.getContentAsString()).path("number").asString("");
+        assertThat(current).isNotEqualTo(notice).matches("SNIGF-[0-9A-HJKMNP-TV-Z]{26}");
+        desk.browser().csrf();
+        assertThat(json.readTree(desk.browser().send(post("/api/v1/cases/" + id + "/registration-notice")).getContentAsString())
+                .path("number").asString("")).as("asking again gives the same new notice").isEqualTo(current);
+        assertThat(superuserText("SELECT string_agg(status, ',' ORDER BY issued_at) FROM snigf.issued_document WHERE subject_id = '"
+                + UUID.fromString(id) + "' AND doc_type = 'DEMO_REGISTRATION_NOTICE'")).isEqualTo("REVOKED,VALID");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action = 'PROCEDURE_NOTICE_ISSUED' AND outcome = 'SUCCESS'"
+                + " AND entity_id = ?::uuid AND details->>'follows' = ?", Integer.class, id, notice)).isEqualTo(1);
+        assertThat(json.readTree(applicant.send(get(APPS + "/" + id)).getContentAsString()).path("registration").path("noticeNumber")
+                .asString("")).isEqualTo(current);
+        assertThat(applicant.send(get(APPS + "/" + id + "/registration-notice/file")).getStatus()).isEqualTo(200);
+
+        // The collection by a holder in person, recorded, then confirmed by a second officer.
+        JsonNode collection = json.readTree(desk.browser().send(get(PROCEDURES + "/" + id)).getContentAsString()).path("collection");
+        assertThat(collection.path("noticeNumber").asString("")).isEqualTo(current);
+        assertThat(collection.path("deliveryProblem").isNull()).as(collection.toString()).isTrue();
+        assertThat(collection.toString()).doesNotContain("DEMO-ID-HEIR");
+        String heir = "";
+        for (JsonNode h : collection.path("holders")) {
+            if (h.path("name").asString("").equals("DEMO Heir Mvondo")) {
+                heir = h.path("party").asString("");
+            }
+        }
+        assertThat(heir).isNotEmpty();
+        String handedOn = LocalDate.now(java.time.ZoneOffset.UTC).toString();
+        assertThat(code(deliver(desk, id, Map.of("deliveredOn", handedOn, "recipientKind", "HOLDER", "holder", heir, "identityKind", "NATIONAL_ID",
+                "identityNumber", "DEMO-ID-HEIR-0003")))).as("the identity the register holds for that holder").isEqualTo("RECIPIENT_IDENTITY_MISMATCH");
+        MockHttpServletResponse delivered = deliver(desk, id, Map.of("deliveredOn", handedOn, "recipientKind", "HOLDER", "holder", heir,
+                "identityKind", "NATIONAL_ID", "identityNumber", "DEMO-ID-HEIR-0002"));
+        assertThat(delivered.getStatus()).as(delivered.getContentAsString()).isEqualTo(200);
+        JsonNode handed = json.readTree(delivered.getContentAsString()).path("collection");
+        assertThat(handed.path("delivery").path("recipientName").asString("")).isEqualTo("DEMO Heir Mvondo");
+        assertThat(handed.path("delivery").path("status").asString("")).isEqualTo("PENDING");
+        assertThat(handed.path("deliveryProblem").asString("")).isEqualTo("AWAITING_CONFIRMATION");
+        assertThat(handed.path("confirmProblem").asString("")).as("never confirmed by its recorder").isEqualTo("CONFIRMER_IS_RECORDER");
+        assertThat(delivered.getContentAsString()).doesNotContain("DEMO-ID-HEIR-0002");
+        assertThat(code(deliver(desk, id, Map.of("deliveredOn", handedOn, "recipientKind", "HOLDER", "holder", heir, "identityKind", "NATIONAL_ID",
+                "identityNumber", "DEMO-ID-HEIR-0002")))).isEqualTo("AWAITING_CONFIRMATION");
+        assertThat(code(confirm(desk, id, "DEMO-ID-HEIR-0002"))).isEqualTo("CONFIRMER_IS_RECORDER");
+        assertThat(json.readTree(applicant.send(get(APPS + "/" + id)).getContentAsString()).path("registration").path("collectedOn").isNull())
+                .as("recorded is not yet collected").isTrue();
+        SignedIn witness = signedIn("INTAKE_OFFICER");
+        JsonNode seen = json.readTree(witness.browser().send(get(PROCEDURES + "/" + id)).getContentAsString()).path("collection");
+        assertThat(seen.path("confirmProblem").isNull()).as(seen.toString()).isTrue();
+        assertThat(seen.toString()).as("the second officer types the identity unaided").doesNotContain("DEMO-ID-HEIR-0002");
+        assertThat(code(confirm(witness, id, "DEMO-ID-HEIR-0003"))).isEqualTo("CONFIRMATION_MISMATCH");
+        MockHttpServletResponse confirmed = confirm(witness, id, " demo-id-heir-0002 ");
+        assertThat(confirmed.getStatus()).as(confirmed.getContentAsString()).isEqualTo(200);
+        JsonNode done = json.readTree(confirmed.getContentAsString()).path("collection");
+        assertThat(done.path("delivery").path("status").asString("")).isEqualTo("CONFIRMED");
+        assertThat(done.path("delivery").path("confirmedByName").asString("")).isNotBlank();
+        assertThat(done.path("deliveryProblem").asString("")).isEqualTo("ALREADY_COLLECTED");
+        assertThat(code(deliver(desk, id, Map.of("deliveredOn", handedOn, "recipientKind", "HOLDER", "holder", heir, "identityKind", "NATIONAL_ID",
+                "identityNumber", "DEMO-ID-HEIR-0002")))).isEqualTo("ALREADY_COLLECTED");
+        assertThat(code(reject(witness, id, "Undoing a confirmed collection"))).isEqualTo("ALREADY_COLLECTED");
+        JsonNode collected = json.readTree(applicant.send(get(APPS + "/" + id)).getContentAsString());
+        assertThat(collected.path("registration").path("collectedOn").asString("")).isEqualTo(handedOn);
+        ApplicantPayloadSchema.assertSafe(collected, "Approved immatriculation, procedure complete");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action = 'PROCEDURE_NOTICE_ISSUED' AND outcome = 'SUCCESS'"
+                + " AND entity_id = ?::uuid", Integer.class, id)).as("one issuance, and one after the revocation, however often asked for")
+                .isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action = 'PROCEDURE_DELIVERY_CONFIRMED'"
+                + " AND subjects @> jsonb_build_array(jsonb_build_object('type', 'APPLICATION', 'id', ?::text))", Integer.class, id)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action = 'PROCEDURE_DELIVERY_RECORDED'"
+                + " AND subjects @> jsonb_build_array(jsonb_build_object('type', 'APPLICATION', 'id', ?::text))", Integer.class, id)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE coalesce(details::text, '') LIKE '%DEMO-ID-HEIR-0002%'"
+                + " AND action IN ('PROCEDURE_DELIVERY_RECORDED', 'PROCEDURE_DELIVERY_CONFIRMED', 'PROCEDURE_REFUSED')", Integer.class))
+                .as("never the identity presented").isZero();
 
         // Afterwards: no second CREATION, no objection, and the case leaves the queue.
         assertThat(code(propose(conservator.browser(), id, key()))).isEqualTo("CASE_ALREADY_REGISTERED");
@@ -691,6 +838,9 @@ class CaseRegistrationIT extends CaseFlowIntegrationTest {
 
         // The stages, by a conservator: the title verified against the transferor (D45), the duty receipt evidenced (D24).
         SignedIn verifier = signedIn("CONSERVATOR");
+        MockHttpServletResponse seen = verifier.browser().send(get(PROCEDURES + "/" + id));
+        assertThat(seen.getStatus()).as("the verifying conservator opens the procedure, without application.read").isEqualTo(200);
+        assertThat(json.readTree(seen.getContentAsString()).path("caseDeposit").path("receipts").findValuesAsString("id")).contains(receipt);
         record(verifier, id, "TITLE_VERIFICATION", Map.of());
         record(verifier, id, "DUTIES_EVIDENCE", Map.of("receiptDocument", receipt, "receiptReference", "DEMO-QUITTANCE-0601"));
         approved(id);
@@ -725,8 +875,66 @@ class CaseRegistrationIT extends CaseFlowIntegrationTest {
         assertThat(proposal.path("holders").findValuesAsString("partyName")).containsExactly("DEMO Buyer Nkodo");
         assertThat(code(sign(first, inscription, "register"))).isEqualTo("DUAL_CONTROL_REQUIRED");
         assertThat(sign(first, inscription, "request-confirmation").getStatus()).isEqualTo(200);
-        MockHttpServletResponse registered = sign(second, inscription, "confirm");
-        assertThat(registered.getStatus()).as(registered.getContentAsString()).isEqualTo(200);
+        // Key custody refuses the issuance key at the moment of registration (§6, the ADR's risk): the registration stands.
+        Mockito.doThrow(new KeyServiceException("custody down for the test")).when(keys).sign(eq(SigningKey.DOCUMENT_ISSUANCE), any(byte[].class));
+        MockHttpServletResponse registered;
+        try {
+            registered = sign(second, inscription, "confirm");
+            assertThat(registered.getStatus()).as(registered.getContentAsString()).isEqualTo(200);
+            assertThat(json.readTree(applicant.send(get(APPS + "/" + id)).getContentAsString()).path("registration").path("noticeNumber").isNull())
+                    .as("notice not yet issued").isTrue();
+            SignedIn desk = signedIn("INTAKE_OFFICER");
+            desk.browser().csrf();
+            MockHttpServletResponse stillDown = desk.browser().send(post("/api/v1/cases/" + id + "/registration-notice"));
+            assertThat(stillDown.getStatus()).isEqualTo(503);
+        } finally {
+            Mockito.reset(keys);
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action = 'PROCEDURE_NOTICE_ISSUED' AND outcome = 'FAILED'"
+                + " AND reason = 'KEY_CUSTODY_UNAVAILABLE' AND entity_id = ?::uuid", Integer.class, id)).isEqualTo(2);
+        assertThat(superuserText("SELECT count(*) FROM snigf.issued_document WHERE subject_id = '" + UUID.fromString(id) + "'"
+                + " AND doc_type = 'DEMO_REGISTRATION_NOTICE'")).isEqualTo("0");
+        // Custody back: a counter officer asks again, twice; exactly one notice results.
+        SignedIn desk = signedIn("INTAKE_OFFICER");
+        assertThat(json.readTree(desk.browser().send(get(PROCEDURES + "/" + id)).getContentAsString()).path("collection")
+                .path("deliveryProblem").asString("")).isEqualTo("NOTICE_NOT_ISSUED");
+        desk.browser().csrf();
+        MockHttpServletResponse issued = desk.browser().send(post("/api/v1/cases/" + id + "/registration-notice"));
+        assertThat(issued.getStatus()).as(issued.getContentAsString()).isEqualTo(200);
+        String notice = json.readTree(issued.getContentAsString()).path("number").asString("");
+        desk.browser().csrf();
+        assertThat(json.readTree(desk.browser().send(post("/api/v1/cases/" + id + "/registration-notice")).getContentAsString())
+                .path("number").asString("")).isEqualTo(notice);
+        assertThat(superuserText("SELECT count(*) FROM snigf.issued_document WHERE subject_id = '" + UUID.fromString(id) + "'"
+                + " AND doc_type = 'DEMO_REGISTRATION_NOTICE'")).isEqualTo("1");
+        assertThat(superuserText("SELECT printed->>'kind' || ':' || (printed->>'holders') FROM snigf.issued_document WHERE number = '" + notice + "'"))
+                .as("the transfer's new holder").isEqualTo("TRANSFER:DEMO Buyer Nkodo — Propriété / Ownership 1/1");
+
+        // The buyer's representative collects: a first record with the wrong authority document is rejected by the second
+        // officer, with a reason; recorded again, the second officer confirms it, typing the representative's identity.
+        JsonNode toCollect = json.readTree(desk.browser().send(get(PROCEDURES + "/" + id)).getContentAsString()).path("collection");
+        String buyer = toCollect.path("holders").get(0).path("party").asString("");
+        String today = LocalDate.now(java.time.ZoneOffset.UTC).toString();
+        assertThat(deliver(desk, id, Map.of("deliveredOn", today, "recipientKind", "REPRESENTATIVE", "holder", buyer, "recipientName",
+                "DEMO Proxy Ndi", "identityKind", "NATIONAL_ID", "identityNumber", "DEMO-ID-PROXY-0601", "authorityReference", "DEMO-POA-WRONG"))
+                .getStatus()).isEqualTo(200);
+        SignedIn witness = signedIn("INTAKE_OFFICER");
+        assertThat(code(reject(witness, id, "Short"))).isEqualTo("REASON_REQUIRED");
+        MockHttpServletResponse rejected = reject(witness, id, "The authority document presented is another one (synthetic)");
+        assertThat(rejected.getStatus()).as(rejected.getContentAsString()).isEqualTo(200);
+        JsonNode again = json.readTree(rejected.getContentAsString()).path("collection");
+        assertThat(again.path("delivery").isNull()).isTrue();
+        assertThat(again.path("rejectedRecords").asInt()).isEqualTo(1);
+        assertThat(code(confirm(witness, id, "DEMO-ID-PROXY-0601"))).isEqualTo("DELIVERY_NOT_RECORDED");
+        assertThat(deliver(desk, id, Map.of("deliveredOn", today, "recipientKind", "REPRESENTATIVE", "holder", buyer, "recipientName",
+                "DEMO Proxy Ndi", "identityKind", "NATIONAL_ID", "identityNumber", "DEMO-ID-PROXY-0601", "authorityReference", "DEMO-POA-0601"))
+                .getStatus()).isEqualTo(200);
+        JsonNode representative = json.readTree(confirm(witness, id, "DEMO-ID-PROXY-0601").getContentAsString()).path("collection");
+        assertThat(representative.path("delivery").path("status").asString("")).isEqualTo("CONFIRMED");
+        assertThat(representative.path("delivery").path("recipientKind").asString("")).isEqualTo("REPRESENTATIVE");
+        assertThat(representative.path("delivery").path("authorityReference").asString("")).isEqualTo("DEMO-POA-0601");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_event WHERE action = 'PROCEDURE_DELIVERY_REJECTED' AND reason LIKE 'The authority%'"
+                + " AND subjects @> jsonb_build_array(jsonb_build_object('type', 'APPLICATION', 'id', ?::text))", Integer.class, id)).isEqualTo(1);
 
         // The title keeps its number; the buyer holds it, the seller stays in its history; its signatures verify.
         JsonNode view = json.readTree(first.browser().send(get(REGISTER + "/titles/" + title)).getContentAsString());
@@ -742,9 +950,30 @@ class CaseRegistrationIT extends CaseFlowIntegrationTest {
         assertThat(mine.path("state").asString("")).isEqualTo("APPROVED");
         assertThat(mine.path("registration").path("kind").asString("")).isEqualTo("TRANSFER");
         assertThat(mine.path("registration").path("titleNumber").asString("")).isEqualTo(number);
-        ApplicantPayloadSchema.assertSafe(mine, "Approved sale, title verified", "DEMO-QUITTANCE-0601");
+        assertThat(mine.path("registration").path("noticeNumber").asString("")).isEqualTo(notice);
+        assertThat(mine.path("registration").path("collectedOn").asString("")).isEqualTo(today);
+        ApplicantPayloadSchema.assertSafe(mine, "Approved sale, title verified", "DEMO-QUITTANCE-0601", "DEMO Proxy Ndi", "DEMO-POA-0601",
+                "DEMO-ID-PROXY-0601");
         assertThat(code(proposeTransfer(first.browser(), id))).isEqualTo("CASE_ALREADY_REGISTERED");
         assertThat(queued(first.browser(), reference)).isNull();
+    }
+
+    /** The collection of a case's notice, recorded by a counter officer (ADR-042 step 7). */
+    private MockHttpServletResponse deliver(SignedIn who, String id, Map<String, Object> body) throws Exception {
+        who.browser().csrf();
+        return who.browser().send(json(post(PROCEDURES + "/" + id + "/delivery"), json.writeValueAsString(body)));
+    }
+
+    /** The second officer's confirmation, with the identity number they see presented. */
+    private MockHttpServletResponse confirm(SignedIn who, String id, String identityNumber) throws Exception {
+        who.browser().csrf();
+        return who.browser().send(json(post(PROCEDURES + "/" + id + "/delivery/confirmation"),
+                json.writeValueAsString(Map.of("identityNumber", identityNumber))));
+    }
+
+    private MockHttpServletResponse reject(SignedIn who, String id, String reason) throws Exception {
+        who.browser().csrf();
+        return who.browser().send(json(post(PROCEDURES + "/" + id + "/delivery/rejection"), json.writeValueAsString(Map.of("reason", reason))));
     }
 
     private static String superuserText(String sql) throws Exception {

@@ -36,8 +36,8 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Issuing SNIGF documents (ADR-039). DEMO only: the submission acknowledgment, which establishes no
- * right.
+ * Issuing SNIGF documents (ADR-039). DEMO only: the submission acknowledgment and the notice of
+ * registration (ADR-042 §6), neither of which establishes a right.
  * <ul>
  *   <li><b>Once per operation.</b> The operation key is locked, then looked up: a retry, or a
  *       concurrent attempt, returns the document already issued; the database's unique key is the
@@ -55,6 +55,9 @@ public class IssuanceService {
 
     static final String ENTITY = "ISSUED_DOCUMENT";
     static final DocumentType ACK = DocumentType.DEMO_SUBMISSION_ACKNOWLEDGMENT;
+    static final DocumentType NOTICE = DocumentType.DEMO_REGISTRATION_NOTICE;
+    private static final Map<String, String> INTERESTS = Map.of("OWNERSHIP", "Propriété / Ownership",
+            "CO_OWNERSHIP", "Copropriété / Co-ownership", "USUFRUCT", "Usufruit / Usufruct", "BARE_OWNERSHIP", "Nue-propriété / Bare ownership");
 
     private final IssuanceRepository registry;
     private final ApplicationDirectory applications;
@@ -122,22 +125,108 @@ public class IssuanceService {
         }
     }
 
+    /**
+     * Issues the DEMO notice of registration of a case whose CREATION or TRANSFER is registered (ADR-042 §6), for its
+     * applicant, or returns the valid one already issued. Runs in its own transaction, as the officer: the conservator whose
+     * signature registered it (after the commit), or a counter officer of the office asking again after a failure. Once the
+     * document officer has revoked or cancelled it, a new notice is issued, naming the one it follows in its operation key
+     * ({@code REGISTRATION_NOTICE:<inscription>:AFTER:<notice>}): asking again gives that same new notice. The database
+     * checks that they may, and that the notice prints what the register says (V38).
+     *
+     * @param trigger {@code REGISTRATION} or {@code RETRY}, for the audit trail
+     * @throws IssuanceRefused NOT_FOUND (not registered, or not theirs to issue), UNAVAILABLE (key custody)
+     */
+    public IssuedDocument issueRegistrationNotice(UUID officer, UUID applicationId, String trigger) {
+        try {
+            return transaction.execute(tx -> {
+                actor.bind(officer);
+                IssuanceRepository.NoticeFacts facts = registry.registrationNoticeFacts(applicationId)
+                        .orElseThrow(() -> new IssuanceRefused(IssuanceRefused.Kind.NOT_FOUND, "NOT_REGISTERED"));
+                // The latest notice of the case decides: valid, it is the answer; revoked or cancelled, a new one follows it.
+                Optional<IssuedDocument> latest = registry.ofSubject(applicationId, NOTICE).stream().findFirst();
+                if (latest.isPresent() && latest.get().status() == IssuedDocument.Status.VALID) {
+                    return latest.get();
+                }
+                IssuedDocument follows = latest.filter(d -> d.status() == IssuedDocument.Status.REVOKED
+                        || d.status() == IssuedDocument.Status.CANCELLED).orElse(null);
+                String operation = follows == null ? NOTICE.operationKey(facts.inscriptionId())
+                        : NOTICE.operationKey(facts.inscriptionId()) + ":AFTER:" + follows.id();
+                registry.lockOperation(operation);
+                Optional<IssuedDocument> existing = registry.findByOperation(operation);
+                if (existing.isPresent()) {
+                    return existing.get();
+                }
+                IssuedDocument issued = issue(NOTICE, applicationId, facts.reference(), facts.officeCode(), facts.applicantId(),
+                        printed(facts), operation, null);
+                Map<String, Object> details = facts(issued);
+                details.put("trigger", trigger);
+                if (follows != null) {
+                    details.put("follows", follows.number());
+                    details.put("followsStatus", follows.status().name());
+                }
+                audit.record(AuditEvent.of(AuditAction.DOCUMENT_ISSUED, AuditOutcome.SUCCESS)
+                        .withEntity(ENTITY, issued.id()).withEntityRef(issued.number()).withDetails(details));
+                Map<String, Object> notice = new LinkedHashMap<>();
+                notice.put("notice", issued.number());
+                notice.put("inscription", facts.inscriptionId().toString());
+                notice.put("kind", facts.kind());
+                notice.put("titleNumber", facts.titleNumber());
+                notice.put("trigger", trigger);
+                if (follows != null) {
+                    notice.put("follows", follows.number());
+                }
+                audit.record(AuditEvent.of(AuditAction.PROCEDURE_NOTICE_ISSUED, AuditOutcome.SUCCESS)
+                        .withEntity("APPLICATION", applicationId).withEntityRef(facts.reference()).withDetails(notice));
+                return issued;
+            });
+        } catch (KeyServiceException e) {
+            audit.recordIndependently(AuditEvent.of(AuditAction.PROCEDURE_NOTICE_ISSUED, AuditOutcome.FAILED)
+                    .withEntity("APPLICATION", applicationId).withReason("KEY_CUSTODY_UNAVAILABLE")
+                    .withDetails(Map.of("type", NOTICE.name(), "trigger", trigger)));
+            throw new IssuanceRefused(IssuanceRefused.Kind.UNAVAILABLE, "ISSUANCE_UNAVAILABLE");
+        }
+    }
+
     /** The acknowledgment of an application the actor may read (its applicant, staff of its office); empty if none yet. */
     public Optional<IssuedDocument> acknowledgment(UUID reader, UUID applicationId) {
+        return latest(reader, applicationId, ACK);
+    }
+
+    /** The notice of registration of a case the actor may read (its applicant, staff of its office); empty if none yet. */
+    public Optional<IssuedDocument> registrationNotice(UUID reader, UUID applicationId) {
+        return latest(reader, applicationId, NOTICE);
+    }
+
+    /**
+     * The exact bytes of the latest acknowledgment, its fingerprint checked before it is served; only while it is valid, so
+     * that a revoked, cancelled or superseded document is never handed out again as if it stood (ADR-039).
+     */
+    public Artifact acknowledgmentFile(UUID reader, UUID applicationId) {
+        return file(reader, applicationId, ACK);
+    }
+
+    /** The exact bytes of the valid notice of registration, its fingerprint checked before it is served; never a revoked one. */
+    public Artifact registrationNoticeFile(UUID reader, UUID applicationId) {
+        return file(reader, applicationId, NOTICE);
+    }
+
+    private Optional<IssuedDocument> latest(UUID reader, UUID applicationId, DocumentType type) {
         return transaction.execute(tx -> {
             actor.bind(reader);
             visible(reader, applicationId);
-            return registry.ofSubject(applicationId, ACK).stream().findFirst();
+            return registry.ofSubject(applicationId, type).stream().findFirst();
         });
     }
 
-    /** The exact bytes of the latest acknowledgment, its fingerprint checked before it is served. */
-    public Artifact acknowledgmentFile(UUID reader, UUID applicationId) {
+    private Artifact file(UUID reader, UUID applicationId, DocumentType type) {
         return transaction.execute(tx -> {
             actor.bind(reader);
             visible(reader, applicationId);
-            IssuedDocument document = registry.ofSubject(applicationId, ACK).stream().findFirst()
+            IssuedDocument document = registry.ofSubject(applicationId, type).stream().findFirst()
                     .orElseThrow(() -> new IssuanceRefused(IssuanceRefused.Kind.NOT_FOUND, "NOT_ISSUED"));
+            if (document.status() != IssuedDocument.Status.VALID) {
+                throw new IssuanceRefused(IssuanceRefused.Kind.CONFLICT, "DOCUMENT_NOT_VALID");
+            }
             byte[] pdf = registry.artifact(document.id())
                     .orElseThrow(() -> new IssuanceRefused(IssuanceRefused.Kind.NOT_FOUND, "NOT_ISSUED"));
             if (!MessageDigest.isEqual(Manifest.sha256(pdf), document.sha256())) {
@@ -296,6 +385,22 @@ public class IssuanceService {
         printed.put("office", app.officeCode() == null ? "" : app.officeCode());
         printed.put("holder", app.applicantName() == null ? "" : app.applicantName());
         printed.put("submittedAt", app.submittedAt().toString());
+        return printed;
+    }
+
+    /** What the notice prints; the database checks the title, the inscription, the kind and the case against the register. */
+    private static Map<String, String> printed(IssuanceRepository.NoticeFacts f) {
+        Map<String, String> printed = new LinkedHashMap<>();
+        printed.put("reference", f.reference());
+        printed.put("kind", f.kind());
+        printed.put("titleNumber", f.titleNumber());
+        printed.put("inscriptionNumber", Integer.toString(f.inscriptionNumber()));
+        printed.put("registeredAt", f.registeredAt().toString());
+        printed.put("office", f.officeCode() == null ? "" : f.officeCode());
+        printed.put("parcel", f.parcelReference() == null ? "" : f.parcelReference());
+        printed.put("holders", String.join("\n", f.holders().stream()
+                .map(h -> h.name() + " — " + INTERESTS.getOrDefault(h.interest(), h.interest()) + " " + h.shareNum() + "/" + h.shareDen())
+                .toList()));
         return printed;
     }
 

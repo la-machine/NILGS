@@ -21,7 +21,7 @@ const summary: WorkloadSummary = {
 }
 
 const cases: OpenCase[] = [
-  { id: 'c1', reference: 'DEMO-APP-2026-000001-X', parcelReference: 'DEMO-PCL-YDE1-2026-000001-7', state: 'COMPLETENESS_REVIEW',
+  { id: 'c1', reference: 'DEMO-APP-2026-000001-X', parcelReference: 'DEMO-PCL-YDE1-2026-000001-J', state: 'COMPLETENESS_REVIEW',
     since: '2026-10-20T09:00:00Z', waitedSeconds: 615_600, targetSeconds: 432_000, overdue: true, assigneeName: null },
   { id: 'c2', reference: 'DEMO-APP-2026-000002-Y', parcelReference: 'DEMO-PCL-YDE1-2026-000002-5', state: 'UNDER_REVIEW',
     since: '2026-10-26T09:00:00Z', waitedSeconds: 97_200, targetSeconds: 864_000, overdue: false, assigneeName: 'Rita Reviewer' },

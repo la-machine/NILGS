@@ -70,6 +70,41 @@ The conservators `conservator.yde@demo.invalid` and `conservator2.yde@demo.inval
 land register at YDE1. `infra/scripts/dev-seed-register.sh` adds its synthetic data: see the
 [land register guide](land-register.md).
 
+### Parcels at Douala
+
+```bash
+bash infra/scripts/dev-seed-parcels.sh   # after dev-seed-demo.sh
+```
+
+Eight synthetic parcels at DLA1, about 40 m square, in Akwa, Bonanjo, Bonapriso, Deido, Bali, New Bell, Makepe and
+Bonaberi, recorded as `cadastre.dla@demo.invalid` with real references (`DEMO-PCL-DLA1-<year>-<n>-<check>`) and audited
+as `PARCEL_CREATED` by the service `dev-seed-parcels`. `cadastre.dla` sees them in **Parcels** and on the map views;
+Yaoundé's staff do not. Running it again adds only what is missing.
+
+It also adds **a neighbourhood**: 140 adjacent lots of a block of Douala III (9.7428–9.7452 °E, 3.9868–3.9892 °N, inside
+the Douala aerial imagery), one around each real building and bounded by the real streets, so that the map views show
+neighbours sharing their boundaries with the streets between them. They come from `infra/seed/douala-iii-block.geojson`,
+derived from OpenStreetMap buildings and streets (© OpenStreetMap contributors, ODbL); they are DEMO lots, not property
+boundaries, and they overlap nothing (no alert). Open any parcel whose locality is "Douala III (DEMO block,
+OpenStreetMap)" and zoom out.
+
+### The procedures (ADR-042)
+
+To take an immatriculation (procedure A) or a transfer (procedure B) from submission to collection
+by hand, the cast has four more accounts at YDE1:
+
+| Account | Role | Typical use |
+| --- | --- | --- |
+| `conservator3.yde@demo.invalid` | CONSERVATOR | The third conservator. Whoever handled a case never registers it, and each registration needs two signatures: when one conservator has verified a transfer's title, the other two register it |
+| `counter.yde@demo.invalid` | INTAKE_OFFICER | The second counter officer: checks the persons `intake.yde` transcribed, and confirms each collection `intake.yde` records by typing the identity number they see presented |
+| `secretary.yde@demo.invalid` | COMMISSION_SECRETARY | Records the commission's report of a field visit someone else recorded |
+| `documents.yde@demo.invalid` | DOCUMENT_OFFICER | Revokes, cancels or re-issues an issued document, such as a notice of registration (ADR-039) |
+
+No case is seeded. Every staff step of a procedure needs a staff session, and a staff session needs
+a security key in the browser; a registration also needs two conservators' signatures with their
+keys. The end-to-end run takes both procedures through the real screens
+([procedures guide](procedures.md), `e2e/tests/procedures.ts`).
+
 ## Professional accounts
 
 ```bash

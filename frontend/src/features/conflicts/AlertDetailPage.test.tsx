@@ -17,7 +17,7 @@ const square = (x: number, w: number) => ({
 
 const alert: AlertDetail = {
   id: 'a1', type: 'OVERLAP', status: 'OPEN', version: 0,
-  a: { reference: 'DEMO-PCL-YDE1-2026-000001-7', officeCode: 'YDE1', versionNo: 1, currentVersionNo: 1, authorName: 'Officer One', areaM2: 900, share: 0.66667 },
+  a: { reference: 'DEMO-PCL-YDE1-2026-000001-J', officeCode: 'YDE1', versionNo: 1, currentVersionNo: 1, authorName: 'Officer One', areaM2: 900, share: 0.66667 },
   b: { reference: 'DEMO-PCL-YDE1-2026-000002-8', officeCode: 'YDE1', versionNo: 1, currentVersionNo: 2, authorName: 'Officer One', areaM2: 900, share: 0.66667 },
   intersectionM2: 600, normalizedReference: null,
   display: { srid: 32632, a: square(0, 30), b: square(10, 30), intersection: square(10, 20) },
@@ -42,7 +42,7 @@ describe('reviewing an alert', () => {
   it('draws both parcels and the intersection, side by side with the version each was compared at', async () => {
     vi.spyOn(conflictsApi, 'read').mockResolvedValue(alert)
     page(context())
-    expect(await screen.findByRole('img', { name: /Parcels DEMO-PCL-YDE1-2026-000001-7 and DEMO-PCL-YDE1-2026-000002-8 over each other/ })).toBeTruthy()
+    expect(await screen.findByRole('img', { name: /Parcels DEMO-PCL-YDE1-2026-000001-J and DEMO-PCL-YDE1-2026-000002-8 over each other/ })).toBeTruthy()
     expect(screen.getByText('Intersection of 600.00 m² on the spheroid: 66.7 % of A, 66.7 % of B.')).toBeTruthy()
     expect(screen.getByText('current: v2')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Zoom to the intersection' }).getAttribute('aria-pressed')).toBe('false')

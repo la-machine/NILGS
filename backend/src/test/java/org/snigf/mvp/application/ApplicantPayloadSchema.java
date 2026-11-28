@@ -39,6 +39,7 @@ public final class ApplicantPayloadSchema {
             // ADR-042 §4: "Registered: DEMO-TF-…", the title's number and when; never its holders or the inscription. Step 6:
             // whether the case created the title or transferred it.
             "registration", "registration.titleNumber", "registration.registeredAt", "registration.kind",
+            "registration.noticeNumber", "registration.noticeIssuedAt", "registration.collectedOn",
             // ADR-043: the applicant's own declaration, what is wrong with it while a draft, and where each person stands;
             // never the officer, the files or a check's note. Every status is DEMO, never independently verified.
             "declaration", "declaration.capacity", "declaration.persons", "declaration.persons[].ref", "declaration.persons[].kind",

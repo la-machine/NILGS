@@ -53,7 +53,7 @@ describe('the audit timeline of a case', () => {
     })
     const { unmount } = render(<AuditTimelinePage ctx={ctx(['audit.event.search'])}
       params={new URLSearchParams({ type: 'APPLICATION', reference: 'DEMO-APP-2026-000001-X' })} />)
-    expect(await screen.findByText('1 altered event(s)')).toBeTruthy()
+    expect(await screen.findByText('1 altered event')).toBeTruthy()
     expect(screen.getByText('altered')).toBeTruthy()
     expect(screen.queryByText(/You read the events of your offices only/)).toBeNull()
     unmount()

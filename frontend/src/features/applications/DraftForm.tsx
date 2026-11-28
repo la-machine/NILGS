@@ -5,7 +5,7 @@
 // draft" keeps it as it is; "Submit" saves, confirms, then submits once (Idempotency-Key): an
 // incomplete draft stays a draft and every missing item is shown, in a summary and next to its
 // field too. A draft changed in another tab overwrites nothing.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../../shared/api/client'
 import { fill } from '../../shared/i18n'
@@ -18,11 +18,13 @@ import { Alert, Badge } from '../../shared/ui/Feedback'
 import { useDialog } from '../../shared/ui/dialogContext'
 import { DocumentsPanel } from '../documents'
 import { errorMessage } from '../../shared/ui/errorMessage'
-import { applicationsApi, needsDeclaration, PARCEL_REFERENCE, registersOf } from './api'
+import { applicationsApi, isParcelReference, needsDeclaration, registersOf } from './api'
 import type { Application, ApplicationType, Declaration } from './api'
 import { cleanedDeclaration, emptyDeclaration } from './declaration'
+import { checkDeclaration } from './declarationCheck'
 import { DeclarationEditor } from './DeclarationEditor'
-import { cleaned, hint, label, messages, PARCEL_FIELD, typeName } from './form'
+import { declarationProblemTexts } from './declarationText'
+import { cleaned, hint, label, messages, missingItems, PARCEL_FIELD, typeName } from './form'
 import type { ItemMessage } from './form'
 
 export function DraftForm({ ctx, type, draft }: { ctx: PageContext; type: ApplicationType; draft: Application | null }) {
@@ -32,7 +34,8 @@ export function DraftForm({ ctx, type, draft }: { ctx: PageContext; type: Applic
   const [values, setValues] = useState<Record<string, string>>(draft?.data ?? {})
   const [parcel, setParcel] = useState(draft?.parcelReference ?? '')
   const [saved, setSaved] = useState<{ id: string; version: number } | null>(draft ? { id: draft.id, version: draft.version } : null)
-  const [items, setItems] = useState<ItemMessage[]>([])
+  // What the server answered, for the form as it then stood: it stops showing as soon as anything changes.
+  const [answer, setAnswer] = useState<{ items: ItemMessage[]; for: readonly unknown[] } | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [stale, setStale] = useState(false)
   const [busy, setBusy] = useState<'save' | 'submit' | 'delete' | null>(null)
@@ -47,16 +50,39 @@ export function DraftForm({ ctx, type, draft }: { ctx: PageContext; type: Applic
   const [submitKey] = useState(() => crypto.randomUUID())
 
   const parcelValue = parcel.trim().toUpperCase()
-  const parcelShape = parcelValue !== '' && !PARCEL_REFERENCE.test(parcelValue) ? a.items.PARCEL_REFERENCE_INVALID : null
-  const errorFor = (key: string) => items.filter((i) => i.field === key).map((i) => i.text).join(' ') || null
+  // A mistyped reference is said once the field is left, never while it is still being typed.
+  const [parcelLeft, setParcelLeft] = useState(false)
+  const parcelShape = parcelLeft && parcelValue !== '' && !isParcelReference(parcelValue) ? a.items.PARCEL_REFERENCE_INVALID : null
+  // Once a submission was attempted, every field of the declaration says what is wrong with it.
+  const [showErrors, setShowErrors] = useState(false)
+  const summaryRef = useRef<HTMLDivElement>(null)
+  const summaryInView = () => requestAnimationFrame(() => {
+    summaryRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+    summaryRef.current?.focus({ preventScroll: true })
+  })
+  const declarationItems = (server: string[]): ItemMessage[] =>
+    declarationProblemTexts(texts, declaration, registers, server).map((text) => ({ field: null, text }))
+  // The summary: what the server answered, until the applicant changes anything; then, once a submission was
+  // attempted, what the browser still finds, live, so that it shrinks as each point is fixed and never goes stale.
+  const missingNow = messages(texts, lang, type, missingItems(type, values, parcel, isParcelReference))
+  const declarationIncomplete = declares && checkDeclaration(declaration, registers).problems.length > 0
+  const liveItems = showErrors ? missingNow.concat(declarationIncomplete ? declarationItems(declarationProblems) : []) : []
+  const now = [values, parcel, declaration] as const
+  const items = answer && answer.for.every((x, i) => x === now[i]) ? answer.items : []
+  const setItems = (list: ItemMessage[]) => setAnswer({ items: list, for: now })
+  const shownItems = items.length > 0 ? items : liveItems
+  const errorFor = (key: string) => shownItems.filter((i) => i.field === key).map((i) => i.text).join(' ') || null
 
   const refused = (error: unknown) => {
     if (error instanceof ApiError && Array.isArray(error.body.items)) {
       const all = error.body.items as string[]
       const declared = all.filter((i) => i.startsWith('DECLARATION:')).map((i) => i.slice('DECLARATION:'.length))
       if (declared.length > 0) setDeclarationProblems(declared)
-      setItems(messages(texts, lang, type, all.filter((i) => !i.startsWith('DECLARATION:'))
-        .concat(declared.length > 0 ? [a.declarationIncomplete] : [])))
+      const declarationRefused = declared.length > 0 || all.includes('DECLARATION_INVALID')
+      setItems(messages(texts, lang, type, all.filter((i) => !i.startsWith('DECLARATION:') && i !== 'DECLARATION_INVALID'))
+        .concat(declarationRefused ? declarationItems(declared) : []))
+      if (declarationRefused) setShowErrors(true)
+      summaryInView()
     } else if (error instanceof ApiError && error.code === 'STALE_VERSION') {
       setStale(true)
     } else {
@@ -105,6 +131,22 @@ export function DraftForm({ ctx, type, draft }: { ctx: PageContext; type: Applic
 
   const onSubmit = async () => {
     start()
+    // What the browser can tell is missing is said at once, before the confirmation: the draft is still saved.
+    if (missingNow.length > 0 || declarationIncomplete) {
+      setShowErrors(true)
+      summaryInView()
+      setBusy('save')
+      try {
+        const at = await save()
+        // The draft now exists: its address replaces "new", so that a reload opens it rather than a second draft.
+        if (!draft) window.history.replaceState(null, '', href(['applications', at.id]))
+      } catch (error) {
+        refused(error)
+      } finally {
+        setBusy(null)
+      }
+      return
+    }
     const ok = await dialog.confirm({
       title: a.confirmSubmitTitle, message: a.confirmSubmitText, confirmLabel: a.submit, cancelLabel: texts.common.cancel,
     })
@@ -147,16 +189,18 @@ export function DraftForm({ ctx, type, draft }: { ctx: PageContext; type: Applic
         </Alert>
       )}
       {failure && <Alert tone="danger">{failure}</Alert>}
-      {items.length > 0 && (
-        <Alert tone="danger" title={fill(a.itemsTitle, { n: items.length })}>
-          <ul className="item-summary">{items.map((i, n) => <li key={n}>{i.text}</li>)}</ul>
-        </Alert>
-      )}
+      <div ref={summaryRef} tabIndex={-1} className="scroll-target">
+        {shownItems.length > 0 && (
+          <Alert tone="danger" title={shownItems.length === 1 ? a.itemsTitleOne : fill(a.itemsTitle, { n: shownItems.length })}>
+            <ul className="item-summary">{shownItems.map((i, n) => <li key={n}>{i.text}</li>)}</ul>
+          </Alert>
+        )}
+      </div>
 
       <Card title={a.parcelTitle} icon="parcel" description={a.parcelIntro}>
         <Field label={a.parcelReference} hint={a.parcelHint} error={errorFor(PARCEL_FIELD) ?? parcelShape}>
-          <input value={parcel} onChange={(e) => setParcel(e.target.value)} maxLength={40} className="mono uppercase"
-            autoComplete="off" spellCheck={false} placeholder="DEMO-PCL-YDE1-2026-000001-7" />
+          <input value={parcel} onChange={(e) => setParcel(e.target.value)} onBlur={() => setParcelLeft(true)} maxLength={40} className="mono uppercase"
+            autoComplete="off" spellCheck={false} />
         </Field>
       </Card>
 
@@ -184,7 +228,8 @@ export function DraftForm({ ctx, type, draft }: { ctx: PageContext; type: Applic
         </div>
       </Card>
 
-      {declares && <DeclarationEditor texts={texts} value={declaration} onChange={setDeclaration} problems={declarationProblems} registers={registers} />}
+      {declares && <DeclarationEditor texts={texts} value={declaration} onChange={(d) => { setDeclaration(d); setDeclarationProblems([]) }} problems={declarationProblems} registers={registers}
+        showErrors={showErrors} />}
 
       {type.requirements.documents.length > 0 && saved && (
         <DocumentsPanel texts={texts} lang={lang} applicationId={saved.id} editable />
@@ -199,12 +244,15 @@ export function DraftForm({ ctx, type, draft }: { ctx: PageContext; type: Applic
               </li>
             ))}
           </ul>
+          <div className="form-actions start">
+            <Button type="submit" variant="primary" icon="upload" busy={busy === 'save'} disabled={busy !== null || stale}>{a.saveToAddDocuments}</Button>
+          </div>
         </Card>
       )}
 
       <div className="form-actions">
         {saved && (
-          <Button variant="ghost" icon="trash" onClick={onDelete} busy={busy === 'delete'} disabled={busy !== null}>
+          <Button variant="ghost" icon="trash" className="push-start" onClick={onDelete} busy={busy === 'delete'} disabled={busy !== null}>
             {a.delete}
           </Button>
         )}

@@ -24,7 +24,7 @@ describe('a parcel\'s alerts', () => {
         intersection: null, normalizedReference: 'TF123MFOUNDI', otherReference: 'DEMO-PCL-YDE1-2026-000003-9' },
       { ...base, id: 'a3', intersectionM2: 10.5, status: 'SUPERSEDED', supersededAt: '2026-10-24T10:00:00Z', otherReference: 'DEMO-PCL-YDE1-2026-000004-A' },
     ])
-    render(<ParcelAlerts texts={t('en')} lang="en" reference="DEMO-PCL-YDE1-2026-000001-7" versionNo={1} />)
+    render(<ParcelAlerts texts={t('en')} lang="en" reference="DEMO-PCL-YDE1-2026-000001-J" versionNo={1} />)
     expect(await screen.findByText('2 open')).toBeTruthy()
     expect(screen.getByText('Intersection 600.12 m²: 66.7 % of this parcel, 50.0 % of the other')).toBeTruthy()
     expect(screen.getByText('Same external reference: TF123MFOUNDI')).toBeTruthy()
@@ -35,7 +35,7 @@ describe('a parcel\'s alerts', () => {
 
   it('say plainly when there is none', async () => {
     vi.spyOn(conflictsApi, 'ofParcel').mockResolvedValue([])
-    render(<ParcelAlerts texts={t('en')} lang="en" reference="DEMO-PCL-YDE1-2026-000001-7" versionNo={1} />)
+    render(<ParcelAlerts texts={t('en')} lang="en" reference="DEMO-PCL-YDE1-2026-000001-J" versionNo={1} />)
     expect(await screen.findByText('No alert')).toBeTruthy()
   })
 })

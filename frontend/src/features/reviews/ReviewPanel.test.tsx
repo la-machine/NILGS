@@ -71,7 +71,7 @@ describe('the decision authority\'s panel', () => {
 
   it('blocks the decision while an overlap alert is open on the parcel', () => {
     panel({ ...pending, openAlerts: 1 })
-    expect(screen.getByText(/1 overlap or duplicate alert\(s\) open on the parcel/)).toBeTruthy()
+    expect(screen.getByText(/1 overlap or duplicate alert open on the parcel/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Record the simulated decision' })).toHaveProperty('disabled', true)
   })
 

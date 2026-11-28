@@ -24,6 +24,7 @@ import { useDecision } from './decisions'
 import { History } from './History'
 import { RequestItem } from './RequestItem'
 import { refusal, STATUS_TONE } from './tones'
+import { FileInput } from '../../shared/ui/FileInput'
 
 export function AdminDetailPage({ ctx, userId }: { ctx: PageContext; userId: string }) {
   const { texts, session, lang, run } = ctx
@@ -195,7 +196,7 @@ function EvidenceForm({ texts, userId, onDone }: { texts: Texts; userId: string;
     <div className="form form-inline" data-evidence-form>
       {failure && <Alert tone="danger">{failure}</Alert>}
       <Field label={p.evidenceFile} hint={texts.register.documentFileHint}>
-        <input key={chooser} type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <FileInput key={chooser} accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
       </Field>
       <div className="form-actions start"><Button icon="upload" onClick={add} busy={busy} disabled={busy || !file}>{p.addEvidence}</Button></div>
     </div>

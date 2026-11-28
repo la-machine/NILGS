@@ -32,9 +32,10 @@ virtual security keys. Decisions: [ADR-026](../adr/026-approval-workflow-enforce
 | `e2e/playwright.config.ts` | Two projects: `accounts` and `flows`; reports and traces to `/out` |
 | `e2e/tests/support.ts` | A person = a browser context with a virtual security key; sign-in through the screens; API calls with the CSRF header |
 | `e2e/tests/branding.spec.ts` | The logo loads (header emblem, sign-in logo, favicon); saves `e2e/out/sign-in.png`; creates no account |
-| `e2e/tests/accounts.spec.ts` | Phase 1: registers the run's six accounts |
+| `e2e/tests/accounts.spec.ts` | Phase 1: registers the run's thirteen accounts |
 | `e2e/tests/flows.spec.ts` | Phase 2: the journeys |
-| `infra/scripts/e2e.sh` | Orchestrates: phase 1, promotion with `dev-make-staff.sh`, phase 2 |
+| `e2e/tests/procedures.ts` | Phase 2: procedures A and B from submission to collection (ADR-042), in two parts around the register and professional journeys |
+| `infra/scripts/e2e.sh` | Orchestrates: phase 1, promotion with `dev-make-staff.sh`, phase 2, and the key custody drill's watcher |
 | `.env`: `SNIGF_E2E_MEMORY`, `SNIGF_E2E_CPUS`, `SNIGF_E2E_PIDS`, `SNIGF_E2E_SHM` | Container limits |
 
 ## How it works
@@ -92,6 +93,30 @@ virtual security keys. Decisions: [ADR-026](../adr/026-approval-workflow-enforce
      visitor signed out (a new browser context): the number confirms the record, the exact PDF is
      authentic, the same PDF with bytes appended is altered; the supervisor, also the document
      officer, resolves the incident with a note in Issued documents.
+   - the procedures (`tests/procedures.ts`, ADR-042), in two parts. Before the register journeys,
+     procedure A opens: the applicant represents two heirs and owns nothing; the counter officer
+     transcribes the persons, who are checked by the second counter officer (`counter`), never by
+     the recorder; the DEMO fee is paid; the case is accepted; the officer records the cadastral
+     review and the field visit, the secretary the commission's report, the counter officer the
+     publication, whose objection period opens. After the professional journeys it closes:
+     - procedure A is approved once the period is over. The officer handled it and, though also a
+       conservator, may not propose its title (`CASE_HANDLER_CANNOT_REGISTER`). The `keeper`, a
+       third conservator, proposes it and signs, and the surveyor confirms;
+     - the notice: issued after the registration, downloaded by the applicant, verified by a
+       visitor (record found, file authentic), and still one when asked for again. The document
+       officer revokes it: the applicant's screen no longer offers it, its download answers 409
+       `DOCUMENT_NOT_VALID`, and its file and number verify as revoked. The counter officer issues
+       a new one, and it verifies;
+     - a holder collects in person. Another identity is refused; the second counter officer
+       confirms by typing the number they see (a wrong one is refused, and the number recorded is
+       never shown), and the applicant reads "Collected on";
+     - procedure B on that title: the buyer applies, the heirs are the transferors, and the notary
+       deposits the sale for the case. The keeper verifies the title and the duty receipt, and so
+       may not register it. The issuance key is withheld in custody (the drill): the officer and
+       the surveyor register the TRANSFER, which stands, the notice is not issued, and asking
+       answers 503. Custody back, the counter officer issues one notice, however often asked;
+     - the buyer's representative collects with their own identity and authority document, and the
+       second counter officer confirms.
 6. **Map data.** Before phase 2, `e2e.sh` runs `maps-synthetic-imagery.sh --if-absent`, so
    the satellite view has data (real imagery is never replaced). The geographic view is
    tested as installed or as unavailable, whichever the stack has
@@ -125,6 +150,14 @@ tablet (834 × 1112) and phone (390 × 844) widths into `e2e/out/tour/` (`tests/
 the run's real people and parcel: dashboard, parcel list, recording, detail in each map view,
 correction mode, accounts, roles, audit. Use it to review a visual change before merging.
 
+The same switch captures the **journey tour** (`journeyTour` in `tests/support.ts`). Every screen each person of the
+run reaches is saved as they reach it, in `e2e/out/tour/journey/<n>-<who>-<screen>-<k>.png`. That covers the
+applicant, counter, reviewer, decider, conservators, notary and administrators, in the real states of their cases.
+Ids are folded, and each person and screen is captured at most three times. A capture that fails is skipped; it
+never fails a test. The procedure journeys act partly through the API, so a screen they never open (Procedure
+stages, for one) is not in it. The design tour needs about ten minutes of the run, because the map views render in
+software.
+
 ## Pitfalls we hit
 
 | Symptom | Cause | Fix |
@@ -140,16 +173,21 @@ correction mode, accounts, roles, audit. Use it to review a visual change before
 | A radio of the map views was "not visible" | Hidden with the clip technique | The radio covers its segment, transparent: clickable, and found by tests |
 | `Pattern attribute value ... is not a valid regular expression` in the console | Browsers compile `pattern` with the `v` flag; the field was silently unchecked | Escape `(`, `)` and `-` in classes; `shared/patterns.test.ts` compiles every pattern |
 | A new role did not appear for its holder | The session was read only at sign-in | The shell reads it again on navigation and window focus |
-| A second run within the hour fails at registration (429) | `SNIGF_RATE_REGISTER_PER_HOUR=10` per address, ten accounts per run | Wait, or in development only restart the application (`docker compose restart app`), whose limiter is in memory |
+| A second run within the hour fails at registration (429) | `SNIGF_RATE_REGISTER_PER_HOUR=15` per address, thirteen accounts per run | Wait, or in development only restart the application (`docker compose restart app`), whose limiter is in memory |
 | Passed locally, failed in CI (`strict mode violation: ... 'New parcel' resolved to 2 elements`; "overlap or duplicate alert(s) open" not found) | Tests relied on earlier runs' data: an empty register shows a second "New parcel" link; the decision test expected alerts only earlier runs had left | Every test creates the state it checks. Reproduce CI with a fresh clone and fresh volumes (`COMPOSE_PROJECT_NAME=snigf-ci`, `dev-setup.sh`, `up`, `e2e.sh`, then `down -v` for that project only) |
-| An eleventh account failed at registration in a fresh run ("Too many attempts") | The same limit: a run may register ten accounts at most | A new duty goes to an existing person as a second role: the supervisor is also the document officer (`promote supervisor DOCUMENT_OFFICER`, ADR-039); the limit stays |
+| An extra account failed at registration in a fresh run ("Too many attempts") | The same limit: a run may register fifteen accounts at most | Prefer a second role for an existing person: the supervisor is also the document officer (`promote supervisor DOCUMENT_OFFICER`, ADR-039). The procedures (ADR-042 step 8) raised the development limit from 10 to 15 instead: administrators and auditors may hold no business role, and a business account that records a case's stage, transcribes or checks its persons becomes its handler, who may then not register it. Their three accounts (`keeper`, `counter`, `secretary`) each hold one duty |
+| The run waits about five minutes in "procedure A: approved once the period is over" | The objection period is the deployment's (`SNIGF_PROCEDURE_OBJECTION_PERIOD=PT5M` in development); procedure A publishes before the register journeys, so most of it has passed | Nothing to fix; a local `.env` with a longer period makes the test time out: run `dev-setup.sh` |
+| "key custody withheld by e2e.sh" times out | The watcher in `e2e.sh` could not run `bao-init` (the image predates the drill, or Docker is busy) | `docker compose build bao-init`; the watcher's line `== custody drill: issuance key ...` shows each step. The run restores the key however it ends; by hand: `docker compose run --rm bao-init` |
 | Passed locally, failed in CI: the notary's sign-in found none of "Register your security keys", "Second factor" or the dashboard (`support.ts` `enterPassword`) | The run makes about 22 attempts that count against `SNIGF_RATE_LOGIN_PER_MINUTE=20` per address before the notary's sign-in (sign-ins, key proofs, recovery codes). The bucket refills a minute after the first, and CI's faster runner got there first: the 21st attempt, the old-recovery-code check, got 429 and passed because it only asserted "not 200", and the notary's login, the 22nd, got 429 | In `support.ts`, `throttled` waits for the server's `Retry-After` after a 429 and tries once more, for the sign-in and for `Person.api`; it prints `throttled: ...` and a second 429 fails the test. The old-code check now expects exactly 403 `MFA_NOT_ALLOWED`. The limit stays. Reproduce with a fresh bucket: `docker compose up -d --wait --force-recreate app`, then `e2e.sh` |
 
 ## Production differences
 
 - The e2e suite runs only against development (`e2e.sh` refuses another profile): it needs
   the superuser bootstrap script and the development CA.
-- Each run creates six accounts; with `SNIGF_RATE_REGISTER_PER_HOUR=10` (development), one
+- Each run creates thirteen accounts; with `SNIGF_RATE_REGISTER_PER_HOUR=15` (development), one
   run per hour from the same machine. Never raise the limit for this outside development.
+- The key custody drill (`SNIGF_BAO_DRILL_ISSUANCE=withheld`, `infra/openbao/bao-init.sh`) is for
+  development: `e2e.sh` refuses another profile, and the drill only ever removes the issuance key's
+  signing from the application's policy, until `bao-init` runs again without it.
 - In CI the same container runs after `docker compose up`; it needs Docker and about 2 GB of
   memory (`SNIGF_E2E_MEMORY`).

@@ -282,6 +282,13 @@ describe('approved, to register (ADR-042 step 5, ADR-043)', () => {
     expect(signingActFor(inscription({ kind: 'CREATION' }), ME)).toBe('register')
   })
 
+  it('asks two conservators to sign a TRANSFER from a case (D46), one for a TRANSFER from a deposit', () => {
+    const fromCase = inscription({ kind: 'TRANSFER', applicationId: 'a2' })
+    expect(signingActFor(fromCase, ME)).toBe('request-confirmation')
+    expect(signingActFor({ ...fromCase, status: 'CONFIRMATION_PENDING' }, 'other')).toBe('confirm')
+    expect(signingActFor(inscription({ kind: 'TRANSFER' }), ME)).toBe('register')
+  })
+
   it('says what holds a case, offers nothing to its handler, and shows a proposal waiting for its signature', () => {
     const { container } = render(<ul>
       <CaseToRegisterItem texts={t('en')} lang="en" entry={caseToRegister({ problems: ['OBJECTION_OPEN'], mayPropose: false })} onProposed={() => {}} />

@@ -98,7 +98,8 @@ export function ParcelCreatePage({ ctx }: { ctx: PageContext }) {
 
           <Card title={`3. ${p.stepReview}`} description={p.stepReviewHelp}>
             <Summary texts={texts} office={office} locality={locality} externalReference={externalReference}
-              srid={geometry.srid} reading={reading} indicative={preview ? planarArea(preview.coordinates) : null} />
+              srid={geometry.srid} reading={reading} indicative={preview ? planarArea(preview.coordinates) : null}
+              refused={problem?.field === 'geometry'} />
             <div className="form-actions">
               <a href={href(['parcels'])} className="btn btn-secondary">{texts.common.cancel}</a>
               <Button type="submit" variant="primary" icon="check">{texts.createParcel}</Button>
@@ -126,12 +127,18 @@ export function ParcelCreatePage({ ctx }: { ctx: PageContext }) {
   )
 }
 
-function Summary({ texts, office, locality, externalReference, srid, reading, indicative }: {
+function Summary({ texts, office, locality, externalReference, srid, reading, indicative, refused }: {
   texts: Texts; office: string; locality: string; externalReference: string; srid: number
   reading: ReturnType<typeof readGeometry>; indicative: number | null
+  /** The server refused this boundary as it stands. */
+  refused: boolean
 }) {
   const p = texts.parcel
   const ready = reading.state === 'ok' && locality.trim().length >= 2 && !!office
+  // A boundary the browser already sees as wrong, or the server refused, is never said to be ready; it may still be
+  // sent (the server decides), but the summary says what to look at.
+  const doubtful = refused || (reading.state === 'ok' && (reading.facts.crossings > 0 || reading.facts.tooFew > 0
+    || reading.facts.openRings > 0 || reading.facts.unitMismatch))
   return (
     <>
       <dl className="summary">
@@ -150,7 +157,9 @@ function Summary({ texts, office, locality, externalReference, srid, reading, in
           <dd className="num">{indicative !== null ? `≈ ${formatArea(indicative)}` : '—'}</dd>
         </div>
       </dl>
-      {ready
+      {ready && doubtful
+        ? <Alert tone="warning">{refused ? p.reviewRefused : p.reviewDoubtful}</Alert>
+        : ready
         ? <Alert tone="info">{p.reviewReady}</Alert>
         : <p className="muted review-missing"><Icon name="info" size={16} />{p.reviewMissing}</p>}
     </>

@@ -48,6 +48,7 @@ becomes a drawer.
 | `#/records` | retention and legal holds (ADR-041 D18): the retention classes, which say that no schedule is approved and nothing is disposed of; every hold with its release history; a form that places a hold on a subject named by kind and identifier (a case's documents, later ones included, since ADR-043 C3); asking for, approving or rejecting a release, never one's own (`features/retention`) | `records.retention.read`; placing by `records.hold.place`, releasing by `records.hold.release` |
 | `#/procedures` | the procedure stages waiting for the officer at their offices, oldest case first, each opening the case; on a staff or assigned case, the procedure panel: stages, records with their corrections and files, the gate, and the form that records or corrects a stage; on the applicant's case, each stage's status and date (ADR-042, `features/procedures`) | any of `procedure.stage.cadastral`, `procedure.commission.report`, `procedure.stage.publish`, `procedure.stage.title` |
 | `#/cases/<id>` (procedure A) | "Persons of the case (DEMO)" (`features/procedures/PartiesPanel`, ADR-043): the documents scanned at the counter, each person's versions, the ownership statement, the mandates, the forms to transcribe, correct and check (never one's own), every entry labelled DEMO and unverified; on the applicant's draft, "Persons of the case" (`features/applications/DeclarationEditor`): capacity, persons and roles, shares with no default, mandates, and what is missing; on their case, each person's status. Owner's review: the document's "valid until" and the expired badge, the exception form (`application.party.exception`, never the recorder), a usufruct's term in the statement and the declaration; in the register, "Examine the approved owners and their evidence" (`features/register/CaseEvidence`) in "Approved, to register" and on a CREATION from a case. Step 5b: "Reconsideration" in the procedure card (`features/procedures/Reconsideration`): the rounds, and the supervisor's form; the review record shows the round and the earlier decisions; the applicant's stages say the case is reconsidered | `application.party.record` / `application.party.check` / `application.party.exception` at the office; the reconsideration for `procedure.case.reopen` there; the evidence for `register.propose`, `inscribe` or `confirm` there; the applicant for their own |
+| `#/cases/<id>` (registered) | the procedure panel's **Registration, notice and collection** (ADR-042 step 7): the notice or **Issue the notice** (or, revoked, **Issue a new notice**, no download), then **Ready for collection** and the counter officer's form; the record awaiting a second officer, who types the identity number they see (**Confirm the collection**, never shown the number recorded) or **Reject this record** with a reason (`procedures/Collection.tsx`); the applicant's page reads the valid notice, its PDF and "Collected on" once confirmed (`applications/RegistrationNotice.tsx`) |
 | `#/cases/<id>` (procedure B) | the same persons panel with transferors and transferees (ADR-042 step 6); the procedure panel's **Title verification** (what the database read, each holder and its transferor) and **Duty receipt checked** (the case's deposit and its receipts, `caseDeposit`); "Approved, to register" names the title a transfer is for and proposes the TRANSFER | the procedure's readers; `procedure.stage.title` to record |
 | `#/objections` | the objections to decide at the supervisor's offices, oldest first, never one they recorded, each opening the case; on the case's procedure panel, the notice, the objections (the objector's identity on request, one objection at a time, audited by the server), the counter form under one retry key per form, and the decision form with its instructions to the applicant; on the applicant's case, the stages carried out again and what they must do (ADR-042 step 4, `features/procedures`) | `procedure.objection.decide`; recording by `procedure.objection.record`, on the case |
 | `#/notices` | **public, no sign-in**: the notices whose objection period is open, with the notice, procedure, parcel, locality, office and period only, and how to object at the counter; "DEMO publication, no legal effect" (ADR-042 step 4) | everyone, signed in or not |
@@ -153,11 +154,19 @@ notice and grounds are kept in the print tokens (`--print-ink`, `--print-paper`,
 
 ## Parcels and the map workspace
 
-Recording a parcel is one page in three steps: location; boundary (the coordinate system
-chosen in plain words, GeoJSON pasted or loaded, described as it is typed: shape, vertices,
-closed rings, numbers that do not look like the chosen system); review with an indicative
-area and a preview. The server issues the reference and the official area; a refusal appears
-next to the boundary with PostGIS's reason, and everything typed is kept. The detail page
+Recording a parcel is one page in three steps:
+- **Location.**
+- **Boundary.** The coordinate system is chosen in plain words. The corners are entered either as a list, one
+  `x y` per line, as a surveyor has them (the default; `parcels/geometry.ts` `coordinatesToGeoJson` closes the ring
+  and makes the GeoJSON Polygon that is sent), or as GeoJSON pasted or loaded, for several parts or holes. As it is
+  typed, the input describes what it sees: shape, vertices, closed rings, rings with fewer than three corners, a
+  boundary that crosses itself, and numbers that do not look like the chosen system.
+- **Review,** with an indicative area and a preview. The review never says "ready" for a boundary the browser
+  already sees as wrong, or that the server refused. It may still be sent, since the server decides.
+
+The server issues the reference and the official area. A refusal appears next to the boundary, with PostGIS's reason
+in plain words where it is a known one (`parcels/reasons.ts`), and everything typed is kept. Beyond five open overlap
+alerts, a parcel's alerts card folds the rest behind one click. The detail page
 shows identity and status, the map, the properties and the version history (newest first,
 with each change of area and its reason). Correction is a separate mode: it says which
 version it corrects, previews the proposed boundary, requires a reason, and on a version

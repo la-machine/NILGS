@@ -23,13 +23,17 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The submission acknowledgment of an application (ADR-039), for its applicant and for staff of its
- * office: its record and its exact PDF, whose fingerprint is checked before it is served. The
- * applicant may ask for it to be issued again after a failure; the same single document results.
+ * The submission acknowledgment of an application (ADR-039) and the DEMO notice of registration of a case (ADR-042 §6), for
+ * the applicant and for staff of the office: the record and the exact PDF, whose fingerprint is checked before it is served.
+ * After a failure, the applicant may ask for their acknowledgment again, and a counter officer of the office
+ * ({@code procedure.delivery.record}) for the notice; the same single document results.
  */
 @RestController
 @RequestMapping("/api/v1")
 class IssuedDocumentController {
+
+    private static final String ACK_FILE = "snigf-demo-acknowledgment-";
+    private static final String NOTICE_FILE = "snigf-demo-registration-notice-";
 
     private final IssuanceService issuance;
     private final IssuanceProperties settings;
@@ -64,7 +68,7 @@ class IssuedDocumentController {
     @GetMapping("/applications/{id}/acknowledgment/file")
     @PreAuthorize("@access.canOwn(authentication, 'application.read')")
     ResponseEntity<byte[]> myFile(@AuthenticationPrincipal AuthenticatedUser applicant, @PathVariable UUID id) {
-        return file(issuance.acknowledgmentFile(applicant.userId(), id));
+        return file(issuance.acknowledgmentFile(applicant.userId(), id), ACK_FILE);
     }
 
     @GetMapping("/cases/{id}/acknowledgment")
@@ -77,7 +81,40 @@ class IssuedDocumentController {
     @GetMapping("/cases/{id}/acknowledgment/file")
     @PreAuthorize("@access.canAt(authentication, 'application.read', @caseOffices.of(#id))")
     ResponseEntity<byte[]> staffFile(@AuthenticationPrincipal AuthenticatedUser staff, @PathVariable UUID id) {
-        return file(issuance.acknowledgmentFile(staff.userId(), id));
+        return file(issuance.acknowledgmentFile(staff.userId(), id), ACK_FILE);
+    }
+
+    @GetMapping("/applications/{id}/registration-notice")
+    @PreAuthorize("@access.canOwn(authentication, 'application.read')")
+    AcknowledgmentResponse myNotice(@AuthenticationPrincipal AuthenticatedUser applicant, @PathVariable UUID id) {
+        return response(issuance.registrationNotice(applicant.userId(), id)
+                .orElseThrow(() -> new IssuanceRefused(IssuanceRefused.Kind.NOT_FOUND, "NOT_ISSUED")));
+    }
+
+    @GetMapping("/applications/{id}/registration-notice/file")
+    @PreAuthorize("@access.canOwn(authentication, 'application.read')")
+    ResponseEntity<byte[]> myNoticeFile(@AuthenticationPrincipal AuthenticatedUser applicant, @PathVariable UUID id) {
+        return file(issuance.registrationNoticeFile(applicant.userId(), id), NOTICE_FILE);
+    }
+
+    @GetMapping("/cases/{id}/registration-notice")
+    @PreAuthorize("@access.canAt(authentication, 'application.read', @caseOffices.of(#id))")
+    AcknowledgmentResponse noticeForStaff(@AuthenticationPrincipal AuthenticatedUser staff, @PathVariable UUID id) {
+        return response(issuance.registrationNotice(staff.userId(), id)
+                .orElseThrow(() -> new IssuanceRefused(IssuanceRefused.Kind.NOT_FOUND, "NOT_ISSUED")));
+    }
+
+    @GetMapping("/cases/{id}/registration-notice/file")
+    @PreAuthorize("@access.canAt(authentication, 'application.read', @caseOffices.of(#id))")
+    ResponseEntity<byte[]> noticeFileForStaff(@AuthenticationPrincipal AuthenticatedUser staff, @PathVariable UUID id) {
+        return file(issuance.registrationNoticeFile(staff.userId(), id), NOTICE_FILE);
+    }
+
+    /** Issues the notice if it was not issued after the registration (idempotent: one notice per registered inscription). */
+    @PostMapping("/cases/{id}/registration-notice")
+    @PreAuthorize("@access.canAt(authentication, 'procedure.delivery.record', @caseOffices.of(#id))")
+    AcknowledgmentResponse issueNotice(@AuthenticationPrincipal AuthenticatedUser staff, @PathVariable UUID id) {
+        return response(issuance.issueRegistrationNotice(staff.userId(), id, "RETRY"));
     }
 
     private AcknowledgmentResponse response(IssuedDocument d) {
@@ -86,11 +123,11 @@ class IssuedDocumentController {
     }
 
     /** Served as a download, never rendered in place, never cached. */
-    private static ResponseEntity<byte[]> file(IssuanceService.Artifact artifact) {
+    private static ResponseEntity<byte[]> file(IssuanceService.Artifact artifact, String prefix) {
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                        .filename("snigf-demo-acknowledgment-" + artifact.document().number() + ".pdf").build().toString())
+                        .filename(prefix + artifact.document().number() + ".pdf").build().toString())
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .header("X-Content-Type-Options", "nosniff")
                 .body(artifact.pdf());

@@ -142,6 +142,44 @@ public final class Procedure {
     public record Receipt(UUID id, String name) {
     }
 
+    /**
+     * A registered case's notice and collection (ADR-042 step 7, §6), for its readers: the registration, the notice (or none
+     * yet, or revoked) and whether the reader may ask for one, the holders the register names now, and the collection record
+     * that stands (awaiting a second officer, or confirmed), with how many were rejected. Why the reader cannot record it
+     * ({@code deliveryProblem}), confirm it ({@code confirmProblem}) or reject it ({@code rejectProblem}) now; null when they
+     * can.
+     */
+    public record Collection(String kind, String titleNumber, int inscriptionNumber, Instant registeredAt, boolean deliveryRequired,
+                             String noticeNumber, String noticeStatus, Instant noticeIssuedAt, boolean mayIssueNotice,
+                             List<CollectionHolder> holders, Delivery delivery, int rejectedRecords, String deliveryProblem,
+                             String confirmProblem, String rejectProblem) {
+
+        public Collection {
+            holders = List.copyOf(holders);
+        }
+    }
+
+    /** A holder of the registered inscription: the kind of identity the register holds, never its number. */
+    public record CollectionHolder(UUID party, String name, String identityKind, String interest, int shareNum, int shareDen) {
+    }
+
+    /**
+     * The handover as recorded, {@code PENDING} its second officer's confirmation or {@code CONFIRMED}: never the identity
+     * number presented, which the second officer types unaided.
+     */
+    public record Delivery(String status, java.time.LocalDate deliveredOn, String recipientKind, String recipientName, String identityKind,
+                           String holderName, String authorityReference, String recordedByName, Instant recordedAt,
+                           String confirmedByName, Instant confirmedAt) {
+    }
+
+    /**
+     * What the counter officer records: the date, the holder collected for, and who collected (the holder in person, or a
+     * representative with their own name and the reference of their authority document), with the identity they presented.
+     */
+    public record NewDelivery(java.time.LocalDate deliveredOn, String recipientKind, UUID holder, String recipientName,
+                              String identityKind, String identityNumber, String authorityReference) {
+    }
+
     public record ObjectionQueueEntry(UUID objectionId, String number, UUID applicationId, String reference, String officeCode,
                                       Instant receivedAt, boolean late) {
     }

@@ -98,7 +98,7 @@ an environment variable of the same name.
 | `SNIGF_LOGIN_MAX_FAILURES` | `5` | Consecutive wrong passwords that lock an account (P6) | compose, `application.yaml` |
 | `SNIGF_LOGIN_LOCK_DURATION` | `15m` | Lock duration (P6) | compose, `application.yaml` |
 | `SNIGF_RATE_LOGIN_PER_MINUTE` | `20` | Login attempts per client address per minute (P6) | compose, `application.yaml` |
-| `SNIGF_RATE_REGISTER_PER_HOUR` | `10` | Registrations per client address per hour; also professional account requests (ADR-041), counted apart | compose, `application.yaml` |
+| `SNIGF_RATE_REGISTER_PER_HOUR` | `15` | Registrations per client address per hour; also professional account requests (ADR-041), counted apart. An end-to-end run registers thirteen accounts | compose, `application.yaml` |
 | `SNIGF_RATE_MAX_TRACKED_CLIENTS` | `10000` | Client addresses remembered by the throttle (least recently seen dropped) | compose, `application.yaml` |
 | `SNIGF_SESSION_IDLE_TIMEOUT` | `30m` | Session idle limit (P5); not above the absolute limit | compose, `application.yaml` |
 | `SNIGF_SESSION_ABSOLUTE_TIMEOUT` | `8h` | Session absolute limit since login (P5) | compose, `application.yaml` |

@@ -21,6 +21,7 @@ import { errorMessage } from '../../shared/ui/errorMessage'
 import { depositsApi, DOCUMENT_CATEGORIES, isOpen, REASON_MAX, REASON_MIN } from './api'
 import type { Deposit, OwnDocument, OwnReplacement } from './api'
 import { CONFLICT_TONE, DEPOSIT_TONE, REPLACEMENT_TONE, refusal } from './tones'
+import { FileInput } from '../../shared/ui/FileInput'
 
 export function DepositPage({ ctx, id }: { ctx: PageContext; id: string }) {
   const { texts, session, lang } = ctx
@@ -198,7 +199,7 @@ function OwnDocuments({ texts, lang, depositId, open, canAdd, onChanged }: {
               {open && canAdd && d.replacedById === null && !pending && (
                 <label className="small">
                   {fill(k.replaceFile, { name: d.originalName })}{' '}
-                  <input type="file" accept=".pdf,.jpg,.jpeg,.png" disabled={busy}
+                  <FileInput accept=".pdf,.jpg,.jpeg,.png" disabled={busy}
                     onChange={(e) => { const chosen = e.target.files?.[0]; e.target.value = ''; if (chosen) void replace(d, chosen) }} />
                 </label>
               )}
@@ -215,7 +216,7 @@ function OwnDocuments({ texts, lang, depositId, open, canAdd, onChanged }: {
             </select>
           </Field>
           <Field label={k.documentFile} hint={k.documentFileHint}>
-            <input key={chooser} type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            <FileInput key={chooser} accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </Field>
           <div className="form-actions start"><Button icon="plus" onClick={add} busy={busy} disabled={busy || !file}>{k.addDocument}</Button></div>
         </div>

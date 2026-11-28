@@ -278,6 +278,13 @@
   margin: var(--space-12) auto;
 }
 
+/* A long form to fill in (an application): wide enough for two columns of fields and its actions on one line. */
+.page-form {
+  width: 100%;
+  max-width: 48rem;
+  margin: var(--space-8) auto;
+}
+
 /* A page anyone may open without signing in (document verification, ADR-039). */
 .public {
   min-height: 100vh;
@@ -545,10 +552,16 @@
 /* ---- Responsive ------------------------------------------------------------ */
 @media (max-width: 80rem) {
   .dashboard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .detail-layout { grid-template-columns: minmax(0, 1fr) 20rem; }
+}
+
+/* One column below about 1090 px. A work page (a case, a review) keeps what to decide and the case's facts first. */
+@media (max-width: 68rem) {
   .detail-layout,
   .detail-layout.correcting { grid-template-columns: minmax(0, 1fr); }
   .detail-aside { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .detail-layout.correcting .detail-aside { grid-template-columns: minmax(0, 1fr); }
+  .detail-layout.aside-first > .detail-aside { order: -1; }
 }
 
 @media (max-width: 64rem) {

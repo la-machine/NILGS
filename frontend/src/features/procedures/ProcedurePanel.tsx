@@ -3,7 +3,8 @@
 // A case's procedure for staff (ADR-042): each stage with its records, newest first, a correction naming the record it
 // replaces (both kept); the attached files as downloads; what still stops an approval. An officer who may record a
 // stage now (the server says so) records it, or corrects its latest record with a reason. The publication's notice and
-// the objections follow the stages (step 4). Nothing is rendered for a case whose type has no procedure. DEMO only.
+// the objections follow the stages (step 4); once registered, the DEMO notice and its collection (step 7). Nothing is
+// rendered for a case whose type has no procedure. DEMO only.
 import { useEffect, useState } from 'react'
 import { fill } from '../../shared/i18n'
 import type { Lang, Texts } from '../../shared/i18n'
@@ -14,9 +15,11 @@ import { Field } from '../../shared/ui/Field'
 import { errorMessage } from '../../shared/ui/errorMessage'
 import { FINDING_MAX, FINDING_MIN, MAX_FILES, proceduresApi, REASON_MAX, REASON_MIN } from './api'
 import type { CaseProcedure, NewRecord, Outcome, Person, Stage, StageRecord } from './api'
+import { CollectionSection } from './Collection'
 import { NoticeSummary, ObjectionsSection } from './Objections'
 import { ReconsiderationSection } from './Reconsideration'
 import { gateReason, people, STATUS_TONE } from './stages'
+import { FileInput } from '../../shared/ui/FileInput'
 
 export function ProcedurePanel({ texts, lang, applicationId }: { texts: Texts; lang: Lang; applicationId: string }) {
   const k = texts.procedures
@@ -88,6 +91,7 @@ export function ProcedurePanel({ texts, lang, applicationId }: { texts: Texts; l
         </ol>
         <ObjectionsSection texts={texts} lang={lang} data={data} onSaved={saved} />
         <ReconsiderationSection texts={texts} lang={lang} data={data} onSaved={saved} />
+        <CollectionSection texts={texts} lang={lang} data={data} onSaved={saved} />
       </div>
     </Card>
   )
@@ -237,7 +241,7 @@ function StageForm({ texts, applicationId, stage, correcting, caseDeposit, onSav
         </Field>
       </>}
       <Field label={k.files} hint={stage.code === 'COMMISSION_REPORT' ? k.reportFilesHint : undefined}>
-        <input type="file" multiple accept="application/pdf,image/jpeg,image/png"
+        <FileInput multiple accept="application/pdf,image/jpeg,image/png"
           onChange={(e) => setFiles(Array.from(e.target.files ?? []).slice(0, MAX_FILES))} />
       </Field>
       {correcting && (

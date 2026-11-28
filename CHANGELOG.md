@@ -9,6 +9,158 @@ Each entry names the decision record (ADR) and the guide (`docs/guides/`) that e
 
 ## [Unreleased]
 
+### Changed: the administration and audit screens
+
+- **Audit events** name each action in words, with its code beside it. The action search suggests every action with
+  its name.
+- **Signed checkpoints** are listed newest first, the latest five shown and the earlier ones on request.
+- **Special grants** keep their inner margins: in an unpadded card, a request row no longer touches the card's edges.
+- A segmented choice (entering a boundary as a list or as GeoJSON) takes the click on the radio itself, which covers
+  its label invisibly.
+
+### Changed: the cadastre's screens (technical chapter 10)
+
+#### Fixed
+- **A boundary that crossed itself was shown as ready.** The form ticked "Polygon: 1 polygon, 4 vertices" and "Every
+  ring is closed", said **Ready to record**, and showed "≈ 0.00 m²" next to the server's refusal. The browser now sees
+  a boundary crossing itself, or a ring with fewer than three corners. The review never says "ready" for a boundary
+  with a problem, or for one the server refused; the server still decides.
+- The server's reason ("Self-intersection[11.50015 3.87015]") is said in plain words, with the point it names:
+  "The boundary crosses itself: the corners must follow one another round the parcel. (Near the point 11.50015,
+  3.87015.)"
+
+#### Changed
+- **A boundary is entered as a list of corners**, one `x y` per line, as a surveyor has them: spaces, semicolons or
+  tabs (copied from a spreadsheet), a decimal comma accepted. The ring is closed automatically and sent as the GeoJSON
+  Polygon it makes. GeoJSON pasted or loaded stays available, for several parts or holes. An unreadable line is named.
+- Beyond five open overlap alerts, a parcel's alerts card folds the rest behind one click.
+
+### Changed: the staff screens, reviewed along the journeys (guides procedures.md, end-to-end-testing.md)
+
+The counter, review, decision, register and procedure screens were reviewed from the screens every person of the
+end-to-end journeys reaches (`E2E_TOUR=1` now captures them, `e2e/out/tour/journey/`).
+
+#### Fixed
+- **A case's facts and the officer's decision were at the bottom of the page** at a common laptop width (1280 px): the
+  two columns gave way to one below 80rem, and the right-hand column went last. Two columns now hold down to 68rem;
+  below that, on a case or a review, the facts and the decision come first.
+- **Staff read "Your answers"** for the applicant's answers; they now read "The applicant's answers".
+- **The staff dashboard offered "New application" and "My applications" first**, and not the queues the officer works
+  in. It now leads with their work (Cases, Review, Procedure stages, Land register, as their roles allow); applying for
+  oneself comes after.
+
+#### Changed
+- A case page opens with its sections (File, Persons, Procedure, Review, History), each one a button that brings it
+  into view (`SectionNav`).
+- Every file chooser is in the page's language (`FileInput`): a button and the names chosen, instead of the browser's
+  "Choose File / No file chosen". The real input stays underneath, labelled as before.
+- Counted texts agree with their number ("1 day", "3 days", "1 jour", "2 jours") instead of "day(s)": `fill` takes
+  `{n|one|many}`, with the French rule (0 and 1 singular) or the English one.
+- Procedure stages says what the page is for and when a stage appears in it; the DEMO notice says in plain words that
+  the land administration has not validated the stages yet and that nothing recorded has a legal effect.
+
+### Changed: the applicant's journey, reviewed screen by screen (guides procedures.md, applications.md)
+
+The applicant journey was reviewed in a browser at desktop and phone width: create an account, sign in, choose a type,
+fill the draft, add the documents, submit, follow the case, pay. What made an applicant guess, or wait for an error,
+was fixed.
+
+#### Fixed
+- **The persons of a case named consequences, not causes (ADR-043).** An applicant whose name lacked "DEMO" was told
+  "only one person is the applicant", "declare at least one intended owner" and "a share is not an exact fraction",
+  with the roles ticked. The server sets aside a person it refuses, and so their roles, and the list only changed when
+  the draft was saved. The declaration is now checked in the browser as the applicant types (`declarationCheck.ts`,
+  the server's rules of `case_declaration_problems` and `holder_rights_problem`): **Still to complete** names the person
+  and the cause, and each field shows its own error once it has been left.
+- **"Nothing to do on your side" while the fee was due.** Where the case stands now says "Your turn: pay the application
+  fee below" while the payment is due, and the payment card follows it. Once paid, the gate reads "Payment received".
+- **The example parcel reference in the help text was not a valid reference**: its check character was wrong
+  (`…-000001-7`, now `…-000001-J`). A reference is checked in the browser, check character included (ISO/IEC 7064
+  MOD 37,36, as the server), once the field is left.
+- The browser's own error bubbles (in the browser's language, gone at the next click) are replaced on every form by a
+  message next to the field, in the page's language (`Field`).
+
+#### Changed
+- **Submit** lists everything the browser can tell is missing, the form's fields and the persons together, before the
+  confirmation; saves the draft; brings the summary into view; and the address of the draft replaces "new". The summary
+  follows each correction and goes once nothing is missing; what the server answered goes as soon as anything changes.
+- **New application**: each type says what it is for and what to prepare.
+- **Documents** are sent as soon as the file is chosen ("Choose and upload a file…", in the page's language), with a
+  confirmation on the row. Before the first save, the documents card has its own **Save the draft and add the
+  documents** button.
+- One intended owner holds **Ownership** by default, several **Co-ownership**; the fraction is still the applicant's to
+  enter. Examples are in the help lines, never as placeholders that look like answers. Each person is a framed block,
+  "Person 1 — name", with **Role(s) in the case** as a row of checkboxes.
+- After creating an account, the sign-in has the address filled in, and says plainly what to do; the sign-in says what
+  applicants and officers each enter.
+- The form pages are wider (48rem): two columns of fields, the actions on one line, **Delete the draft** set apart.
+  At phone width, a long button label wraps rather than pushing its card past the screen.
+- Summary titles say "1 point to fix" and "{n} points to fix before submitting".
+
+### Procedures A and B, step 8: both procedures end to end, and the owner's review of step 7 (Slice 4)
+
+[ADR-042](docs/adr/042-registration-and-transfer-procedures.md) "Owner's review of step 7 (21 Nov 2026), as built",
+[ADR-039](docs/adr/039-issued-documents-and-verification.md) note of 21 Nov 2026; V38 amended in place (never released);
+guides [procedures](docs/guides/procedures.md), [issued documents](docs/guides/issued-documents.md),
+[end-to-end testing](docs/guides/end-to-end-testing.md), [demo accounts](docs/guides/demo-accounts.md).
+
+#### Changed
+
+- **Every collection is confirmed by a second officer.** The record a counter officer makes now waits for a second
+  counter officer of the office, never the recorder, who types the number of the identity document they see presented.
+  The screen and the API never show the number recorded, and a different one is refused (`CONFIRMATION_MISMATCH`).
+  Only then is the case collected. Either officer can reject a wrong record with a reason, and it is recorded again
+  (`procedure_delivery_review`, `POST /api/v1/procedures/{id}/delivery/confirmation` and `.../rejection`, audit actions
+  `PROCEDURE_DELIVERY_CONFIRMED` and `PROCEDURE_DELIVERY_REJECTED`). Staff accounts still carry no identity document,
+  so two officers acting together are not stopped (documented).
+- **The check of what a notice prints no longer bypasses row-level security.** `issued_document_notice_guard` runs as
+  its caller. Its only read beyond row-level security is `registration_notice_expected()`: the facts it compares, for the
+  case's issuers and for a document officer re-issuing one of its notices. Whoever else tries gets the same refusal,
+  whatever the case.
+- **A revoked notice never appears valid.** The notice's and the acknowledgment's files are served only while valid
+  (`409 DOCUMENT_NOT_VALID`). The applicant no longer reads a revoked notice, and nothing is handed over. A counter
+  officer issues a **new notice**, which names the one it follows. Asking again returns that same notice, and a case has
+  one valid notice at most.
+- **A holder's identity corrected in the register** (a CORRECTION signed by two conservators) is the one the collection
+  and a new notice use; the outdated identity is refused.
+- **Development:** `SNIGF_RATE_REGISTER_PER_HOUR` is 15 (was 10), because an end-to-end run now registers thirteen
+  accounts. The demo cast gains a third conservator, a second counter officer, a commission secretary and a document
+  officer (`dev-seed-demo.sh`).
+- **Development:** `infra/scripts/dev-seed-parcels.sh` adds eight synthetic parcels at the Douala office (DLA1), and a
+  neighbourhood of 140 adjacent DEMO lots of a block of Douala III, drawn around its real buildings and between its real
+  streets (`infra/seed/douala-iii-block.geojson`, derived from OpenStreetMap, ODbL), so `cadastre.dla` has parcels to
+  list and see on the map with their neighbours ([demo accounts](docs/guides/demo-accounts.md)).
+
+#### Added
+
+- **End-to-end journeys for procedures A and B** (`e2e/tests/procedures.ts`), through the real screens:
+  - Procedure A: an immatriculation applied for by a representative of two heirs. The persons are checked by a second
+    counter officer, the stages and the objection period run, and the case is approved. The cadastral officer who
+    handled it is refused as proposer (`CASE_HANDLER_CANNOT_REGISTER`), so two conservators who never handled it
+    register the CREATION, a third conservator proposing.
+  - Procedure A's notice: downloaded and verified, still one when asked for again. Then it is revoked: no longer
+    served, it verifies as revoked by file and number, and a new notice is issued. A holder collects in person, and a
+    second officer confirms.
+  - Procedure B: a transfer of that title, deposited by the notary for the case and verified by the third conservator.
+    It is registered while key custody withholds the issuance key: the registration stands and asking answers 503.
+    With custody back, the notice is issued once. The buyer's representative collects, and a second officer confirms.
+- **A key custody drill for development:** `SNIGF_BAO_DRILL_ISSUANCE=withheld` makes `bao-init` write the application's
+  policy without the issuance key's signing, until it runs again without the variable. `infra/scripts/e2e.sh` applies
+  it when the journey asks, through `e2e/out`, and restores the key however the run ends.
+- The verification page and the document officer's lookup name the notice's type (**Notice of registration (DEMO)**).
+
+#### Fixed
+
+- **A conservator could not open procedure B's case** to verify its title and duty receipt: `GET /api/v1/procedures/{id}`
+  asked for `application.read`. It now also admits `procedure.stage.title` at the case's office, as the database already
+  did.
+- **A case's TRANSFER offered the wrong signature:** the screens offered **Register with my security key**, which the
+  server refuses for a TRANSFER from a case (two signatures, D46). They now offer **Sign and ask for confirmation**, then
+  **Confirm with my security key** to a second conservator (`signingActFor`, `register/api.ts`).
+- **The register's correction journey failed in the end-to-end run:** the second conservator's window, already on the
+  title, was not read again (`e2e/tests/register.ts` now goes through the dashboard first, as the professional journey
+  does).
+
 ### Fixed: the end-to-end run failed in CI at the applicant's tracking
 
 The journey "the applicant follows where it stands without names" refused any `"reason"` in the applicant's own case.
@@ -16,6 +168,25 @@ Since the replacement requests ([ADR-041](docs/adr/041-professional-accounts.md)
 office asks them to replace a document, so the check failed and the 15 journeys after it did not run. It now checks that
 this reason is exactly the office's, and still refuses any other reason, officer's name or recommendation
 (`e2e/tests/applications.ts`; guide [end-to-end testing](docs/guides/end-to-end-testing.md)).
+
+### Procedures A and B, step 7: the DEMO notice of registration and its collection (Slice 4)
+
+[ADR-042](docs/adr/042-registration-and-transfer-procedures.md) "As built in step 7" (§6, D25, D27, D29), migration V38,
+guides [procedures](docs/guides/procedures.md) and [issued documents](docs/guides/issued-documents.md).
+
+- **The notice:** once a case's CREATION or TRANSFER is registered, SNIGF issues a `DEMO_REGISTRATION_NOTICE` in ADR-039's
+  registry for the applicant, after the commit, as the conservator who registered it; once per inscription. It names the
+  title, the inscription, its time and the holders, says on every page that it is not a land title, not a certificate of
+  ownership and has no legal effect, and verifies publicly. The database checks what it prints against the register.
+- **When custody is down:** the registration stands, the failure is audited, the case shows "not yet issued", and a
+  counter officer's **Issue the notice** issues exactly one (`POST /api/v1/cases/{id}/registration-notice`).
+- **The collection:** recorded once by a counter officer of the office (`procedure.delivery.record`), never the applicant
+  or a person of the case, after the notice: the holder in person with the identity the register holds, or a
+  representative with their identity and authority document's reference (`POST /api/v1/procedures/{id}/delivery`).
+- **The applicant's statuses**, read from the records: registered, notice issued (with its PDF), ready for collection,
+  collected on. `APPROVED` stays final.
+- **For the owner's review:** the authority document is kept as a reference, not a scanned file; a holder in person must
+  present the identity the register holds; a revoked notice blocks the collection until re-issued.
 
 ### Procedures A and B, step 6: procedure B's mutation totale (Slice 4)
 

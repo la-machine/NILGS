@@ -15,6 +15,7 @@ import { Field } from '../../shared/ui/Field'
 import { errorMessage } from '../../shared/ui/errorMessage'
 import { EXCEPTION_REASON_MIN, latestMandates, NOTE_MIN, OWNERSHIP_INTERESTS, partiesApi, problemParts, PURPOSES, REASON_MIN } from './partiesApi'
 import type { CaseParties, CasePerson, CheckKind, Identity, Mandate, OwnershipInterest, PartyCheck, PartyPurpose, Statement } from './partiesApi'
+import { FileInput } from '../../shared/ui/FileInput'
 
 interface Props {
   texts: Texts; lang: Lang; applicationId: string; viewerId: string; mayRecord: boolean; mayCheck: boolean; mayAuthorise?: boolean
@@ -276,7 +277,7 @@ function FileForm({ texts, applicationId, run }: Ctx) {
           {PURPOSES.map((p) => <option key={p} value={p}>{k.purposes[p]}</option>)}
         </select>
       </Field>
-      <Field label={k.file}><input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
+      <Field label={k.file}><FileInput accept="application/pdf,image/jpeg,image/png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
       <div className="form-actions start"><Button type="submit" icon="upload" disabled={!file}>{k.scan}</Button></div>
     </form>
   )

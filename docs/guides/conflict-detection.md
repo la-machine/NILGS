@@ -126,7 +126,7 @@ A value out of bounds stops the startup with the reason, as it should.
 
 ```bash
 curl --cacert infra/secrets/pki_root_ca_crt -b cookies.txt \
-  https://localhost:47000/api/v1/parcels/DEMO-PCL-YDE1-2026-000001-7/alerts
+  https://localhost:47000/api/v1/parcels/DEMO-PCL-YDE1-2026-000001-J/alerts
 ```
 
 This needs `alert.review` at the parcel's office: the demo account `cadastre.yde` for YDE1

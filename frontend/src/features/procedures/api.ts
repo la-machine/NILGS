@@ -73,6 +73,35 @@ export interface CaseProcedure {
   reconsiderProblem: string | null
   /** A procedure B case's open deposit and its duty receipts, for whoever records its stages (ADR-042 step 6). */
   caseDeposit?: { id: string; status: string; channel: string; depositedAt: string | null; titleNumber: string; receipts: { id: string; name: string }[] } | null
+  /** A registered case's DEMO notice and its collection (ADR-042 step 7); null before registration. */
+  collection?: Collection | null
+}
+export type RecipientKind = 'HOLDER' | 'REPRESENTATIVE'
+/** A holder the notice names: the kind of identity the register holds, never its number. */
+export interface CollectionHolder { party: string; name: string; identityKind: string; interest: string; shareNum: number; shareDen: number }
+/** The handover as recorded, awaiting a second officer or confirmed: never the identity number presented. */
+export interface Delivery {
+  status: 'PENDING' | 'CONFIRMED'
+  deliveredOn: string; recipientKind: RecipientKind; recipientName: string; identityKind: string; holderName: string
+  authorityReference: string | null; recordedByName: string; recordedAt: string
+  confirmedByName: string | null; confirmedAt: string | null
+}
+export interface Collection {
+  kind: 'CREATION' | 'TRANSFER'; titleNumber: string; inscriptionNumber: number; registeredAt: string; deliveryRequired: boolean
+  noticeNumber: string | null; noticeStatus: string | null; noticeIssuedAt: string | null
+  /** Whether this reader may ask for the notice again (none issued, and they hand notices over). */
+  mayIssueNotice: boolean
+  holders: CollectionHolder[]; delivery: Delivery | null
+  /** How many handover records a counter officer rejected before the one that stands. */
+  rejectedRecords: number
+  /** Why this reader may not record, confirm or reject the collection now; null when they may (the server decides again). */
+  deliveryProblem: string | null
+  confirmProblem: string | null
+  rejectProblem: string | null
+}
+export interface NewDelivery {
+  deliveredOn: string; recipientKind: RecipientKind; holder: string; recipientName?: string; identityKind: string; identityNumber: string
+  authorityReference?: string
 }
 export interface NewObjection {
   objectorName: string; identityKind: string; identityNumber: string; interest: Interest; statement: string
@@ -126,6 +155,16 @@ export const proceduresApi = {
   /** Opens the next round (ADR-043 step 5b); audited on the server with the justification. */
   reconsider: (id: string, expectedVersion: number, addedStages: StageCode[], justification: string) =>
     call<CaseProcedure>('POST', `${BASE}/${one(id)}/reconsideration`, { expectedVersion, addedStages, justification }),
+  /** Records the collection of the case's DEMO notice, once (ADR-042 step 7); audited on the server. */
+  recordDelivery: (id: string, delivery: NewDelivery) => call<CaseProcedure>('POST', `${BASE}/${one(id)}/delivery`, delivery),
+  /** A second counter officer confirms the handover, typing the identity number they see presented. */
+  confirmDelivery: (id: string, identityNumber: string) =>
+    call<CaseProcedure>('POST', `${BASE}/${one(id)}/delivery/confirmation`, { identityNumber }),
+  /** A counter officer rejects a wrong handover record, with a reason; it is recorded again. */
+  rejectDelivery: (id: string, reason: string) => call<CaseProcedure>('POST', `${BASE}/${one(id)}/delivery/rejection`, { reason }),
+  /** Issues the case's DEMO notice if none is valid (not issued after the registration, or revoked); idempotent. */
+  issueNotice: (id: string) => call<{ number: string }>('POST', `/cases/${one(id)}/registration-notice`, {}),
+  noticeFileUrl: (id: string) => `/api/v1/cases/${one(id)}/registration-notice/file`,
   publicNotices: (page = 0) => call<{ demo: boolean; notices: PublicNotice[] }>('GET', `/public/notices?${query({ page })}`),
 }
 

@@ -6,12 +6,13 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { t } from '../../shared/i18n'
 import type { Declaration } from './api'
 import { cleanedDeclaration, emptyDeclaration } from './declaration'
+import { checkDeclaration } from './declarationCheck'
 import { DeclarationEditor } from './DeclarationEditor'
 import { PartiesStatus } from './PartiesStatus'
 
 function Harness({ onState }: { onState: (d: Declaration) => void }) {
   const [d, setD] = useState<Declaration>(emptyDeclaration())
-  return <DeclarationEditor texts={t('en')} value={d} onChange={(next) => { setD(next); onState(next) }} problems={['MANDATE_MISSING:p2']} />
+  return <DeclarationEditor texts={t('en')} value={d} onChange={(next) => { setD(next); onState(next) }} problems={[]} />
 }
 
 describe('the applicant\'s declaration (ADR-043)', () => {
@@ -35,10 +36,47 @@ describe('the applicant\'s declaration (ADR-043)', () => {
     expect(nums.every((n) => (n as HTMLInputElement).value === '')).toBe(true)
   })
 
-  it('says what is still missing, naming the person', () => {
+  it('says what is still missing as the applicant types, naming the person', () => {
     render(<Harness onState={() => {}} />)
-    expect(screen.getByText('An intended owner is represented by nobody (p2)')).toBeTruthy()
+    expect(screen.getByText('Person 1: enter the full name')).toBeTruthy()
     expect(screen.getByText('DEMO data, not verified')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText(/^Full name/), { target: { value: 'Frank Loic' } })
+    expect(screen.getByText(/^Frank Loic: the name must contain "DEMO"/)).toBeTruthy()
+  })
+
+  it('names the cause, never its consequences: a name without DEMO is still the applicant and the owner', () => {
+    const d: Declaration = { capacity: 'SELF', persons: [
+      { ref: 'p1', kind: 'NATURAL_PERSON', roles: ['APPLICANT', 'INTENDED_OWNER'], fullName: 'Frank Loic', identityKind: 'NATIONAL_ID', identityNumber: 'DL206875621', phone: '697485852' }],
+      shares: [{ person: 'p1', interest: 'OWNERSHIP', shareNum: '1', shareDen: '1' }], mandates: [] }
+    expect(checkDeclaration(d).problems).toEqual(['NAME_NOT_DEMO:p1', 'NUMBER_NOT_DEMO:p1'])
+    const fixed = { ...d, persons: [{ ...d.persons[0], fullName: 'DEMO Frank Loic', identityNumber: 'DEMO-206875621' }] }
+    expect(checkDeclaration(fixed).problems).toEqual([])
+  })
+
+  it('shows the field\'s own error once the field is left, and says when all is complete', () => {
+    render(<Harness onState={() => {}} />)
+    const name = screen.getByLabelText(/^Full name/)
+    fireEvent.change(name, { target: { value: 'Frank' } })
+    expect(name.getAttribute('aria-invalid')).toBeNull()
+    fireEvent.blur(name)
+    expect(name.getAttribute('aria-invalid')).toBe('true')
+    fireEvent.change(name, { target: { value: 'DEMO Frank' } })
+    fireEvent.change(screen.getByLabelText(/^Document number/), { target: { value: 'DEMO-123456' } })
+    fireEvent.change(screen.getByLabelText(/^Phone/), { target: { value: '+237 690000000' } })
+    fireEvent.change(screen.getByLabelText(/numerator/), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText(/denominator/), { target: { value: '1' } })
+    expect(screen.getByText('The persons of the case are complete')).toBeTruthy()
+  })
+
+  it('checks the rights as the server does', () => {
+    const base: Declaration = { capacity: 'ON_BEHALF_OF_ONE', persons: [
+      { ref: 'p1', kind: 'NATURAL_PERSON', roles: ['APPLICANT', 'REPRESENTATIVE'], fullName: 'DEMO Rep', identityKind: 'NATIONAL_ID', identityNumber: 'DEMO-1', phone: '+237 600000001' },
+      { ref: 'p2', kind: 'NATURAL_PERSON', roles: ['INTENDED_OWNER'], fullName: 'DEMO Owner', identityKind: 'NATIONAL_ID', identityNumber: 'DEMO-2' }],
+      shares: [{ person: 'p2', interest: 'CO_OWNERSHIP', shareNum: '1', shareDen: '1' }], mandates: [] }
+    expect(checkDeclaration(base).problems).toEqual(['REPRESENTATIVE_WITHOUT_MANDATE:p1', 'MANDATE_MISSING:p2', 'CO_OWNERSHIP_INVALID'])
+    const ok = { ...base, shares: [{ ...base.shares[0], interest: 'OWNERSHIP' }], mandates: [{ representative: 'p1', represents: ['p2'], scope: 'APPLY' }] }
+    expect(checkDeclaration(ok).problems).toEqual([])
+    expect(checkDeclaration({ ...ok, capacity: 'SELF' }).problems).toEqual(['CAPACITY_MISMATCH_SELF'])
   })
 
   it('sends numbers as numbers and drops what belongs to no owner or representative', () => {

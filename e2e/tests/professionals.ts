@@ -25,7 +25,8 @@ export interface ProfessionalPeople {
 const notaryName = `DEMO Notary ${RUN}`
 const client = `DEMO Notary Client ${RUN}`
 
-export function professionalJourneys(browser: () => Browser, people: () => ProfessionalPeople, title: () => JourneyTitle) {
+/** Returns the run's notary, for the procedure journeys that follow (tests/procedures.ts). */
+export function professionalJourneys(browser: () => Browser, people: () => ProfessionalPeople, title: () => JourneyTitle): () => Person {
   let notary: Person
   let verifier: Person
   let approver: Person
@@ -228,4 +229,6 @@ export function professionalJourneys(browser: () => Browser, people: () => Profe
     await expect(notary.page.locator('[data-own-deposit]')).toHaveAttribute('data-status', 'REGISTERED')
     await expect(notary.page.getByRole('button', { name: 'Withdraw the deposit' })).toHaveCount(0)
   })
+
+  return () => notary
 }

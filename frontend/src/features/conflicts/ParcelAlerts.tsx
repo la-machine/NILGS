@@ -34,6 +34,8 @@ export function ParcelAlerts({ texts, lang, reference, versionNo }: {
   }, [reference, versionNo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = alerts?.filter((a) => a.status === 'OPEN') ?? []
+  // A parcel in a dense area can have many: the first few, the rest one click away, so the page stays readable.
+  const SHOWN = 5
   const closed = alerts?.filter((a) => a.status !== 'OPEN') ?? []
 
   const line = (a: ParcelAlert) => (
@@ -69,7 +71,13 @@ export function ParcelAlerts({ texts, lang, reference, versionNo }: {
       {failure && <p className="muted">{failure}</p>}
       {!failure && alerts === null && <Skeleton lines={2} />}
       {alerts && alerts.length === 0 && <EmptyState icon="checkCircle" title={c.none}>{c.noneText}</EmptyState>}
-      {open.length > 0 && <ul className="request-list">{open.map(line)}</ul>}
+      {open.length > 0 && <ul className="request-list">{open.slice(0, SHOWN).map(line)}</ul>}
+      {open.length > SHOWN && (
+        <details className="disclosure">
+          <summary>{fill(c.moreOpen, { n: open.length - SHOWN })}</summary>
+          <ul className="request-list">{open.slice(SHOWN).map(line)}</ul>
+        </details>
+      )}
       {closed.length > 0 && (
         <details className="disclosure">
           <summary>{fill(c.history, { n: closed.length })}</summary>

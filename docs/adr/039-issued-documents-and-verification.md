@@ -143,6 +143,21 @@ authorised. When it is built, this registry is extended, not replaced:
 A QR code or a digital signature never replaces a legally required physical stamp or
 signature. Slice 1's DEMO acknowledgment is unchanged.
 
+## Note (21 Nov 2026): a second DEMO type
+
+ADR-042 §6 (step 7, V38) adds `DEMO_REGISTRATION_NOTICE`, the DEMO notice of registration of a case's CREATION or TRANSFER:
+the same registry, key, manifest and verification, template `notice-demo-1`, issued for the applicant by the office's
+conservators or counter officers, once per registered inscription. It is not a land title and not a certificate of
+ownership: the clarification of 30 Oct 2026 stands. Nothing else here changes.
+
+Amended the same day, after the owner's review (ADR-042 "Owner's review of step 7"):
+- **A document no longer valid is never served.** The files of the acknowledgment and of the notice are served only while
+  the document is valid (`409 DOCUMENT_NOT_VALID` otherwise), to the applicant and to the office alike. Verification is
+  unchanged: it already answers the status.
+- **A new notice after a revocation.** A revoked or cancelled notice is final, as every status here. A new notice of the
+  same case may then be issued, a new document whose operation key names the one it follows; a re-issue still applies
+  to a valid document only.
+
 ## Alternatives rejected
 
 - **A PAdES signature inside the PDF.** Readers would show a signature panel, but it needs a

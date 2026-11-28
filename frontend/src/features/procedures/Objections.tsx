@@ -14,6 +14,7 @@ import { Field } from '../../shared/ui/Field'
 import { errorMessage } from '../../shared/ui/errorMessage'
 import { GROUNDS_MAX, GROUNDS_MIN, INSTRUCTIONS_MAX, INTERESTS, MAX_FILES, proceduresApi, STATEMENT_MAX, STATEMENT_MIN } from './api'
 import type { CaseProcedure, Interest, Notice, Objection, ObjectionOutcome, ObjectorIdentity, StageCode } from './api'
+import { FileInput } from '../../shared/ui/FileInput'
 
 const newKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`)
 
@@ -189,7 +190,7 @@ function ObjectionForm({ texts, applicationId, onSaved, onCancel, onFailure }: {
         <textarea rows={3} maxLength={STATEMENT_MAX} value={statement} onChange={(e) => setStatement(e.target.value)} />
       </Field>
       <Field label={k.files}>
-        <input type="file" multiple accept="application/pdf,image/jpeg,image/png"
+        <FileInput multiple accept="application/pdf,image/jpeg,image/png"
           onChange={(e) => setFiles(Array.from(e.target.files ?? []).slice(0, MAX_FILES))} />
       </Field>
       <div className="form-actions start">

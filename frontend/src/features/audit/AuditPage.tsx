@@ -37,12 +37,18 @@ export function AuditPage({ ctx }: { ctx: PageContext }) {
   const [timelineType, setTimelineType] = useState<'APPLICATION' | 'PARCEL'>('APPLICATION')
   const [timelineRef, setTimelineRef] = useState('')
   const [action, setAction] = useState('')
+  // Actions in words where the texts know them: the code stays beside them, as auditors search by it.
+  const words: Record<string, string> = texts.timeline.actions
+  // Checkpoints, newest first: the latest few, the rest on request (one is signed every so often, forever).
+  const RECENT = 5
+  const [showAll, setShowAll] = useState(false)
   const [actorId, setActorId] = useState('')
   const [page, setPage] = useState(0)
   const [events, setEvents] = useState<AuditEvent[] | null>(null)
   const [more, setMore] = useState(false)
   const [verification, setVerification] = useState<Verification | null>(null)
   const [checkpoints, setCheckpoints] = useState<CheckpointSummary[] | null>(null)
+  const latestFirst = checkpoints ? [...checkpoints].sort((x, y) => y.chainPos - x.chainPos) : []
   const [created, setCreated] = useState<CheckpointSummary | null>(null)
   const [keys, setKeys] = useState<CheckpointKey[] | null>(null)
 
@@ -159,7 +165,7 @@ export function AuditPage({ ctx }: { ctx: PageContext }) {
             <table className="table table-responsive">
               <thead><tr><th scope="col">{t.position}</th><th scope="col">{t.signedAt}</th><th scope="col">{t.keyVersionShort}</th><th scope="col"><span className="visually-hidden">{texts.download}</span></th></tr></thead>
               <tbody>
-                {checkpoints.map((c) => (
+                {latestFirst.slice(0, showAll ? undefined : RECENT).map((c) => (
                   <tr key={c.id}>
                     <td data-label={t.position} className="num">#{c.chainPos}</td>
                     <td data-label={t.signedAt} className="num">{new Date(c.createdAt).toLocaleString(lang)}</td>
@@ -176,6 +182,13 @@ export function AuditPage({ ctx }: { ctx: PageContext }) {
                 ))}
               </tbody>
             </table>
+          )}
+          {latestFirst.length > RECENT && (
+            <div className="card-pad">
+              <Button size="sm" variant="ghost" icon={showAll ? 'chevronRight' : 'chevronDown'} onClick={() => setShowAll(!showAll)}>
+                {showAll ? t.checkpointsFewer : fill(t.checkpointsMore, { n: latestFirst.length - RECENT })}
+              </Button>
+            </div>
           )}
         </Card>
       )}
@@ -207,7 +220,7 @@ export function AuditPage({ ctx }: { ctx: PageContext }) {
             <Field label={texts.action} hint={t.actionHint}>
               <input value={action} maxLength={64} list="audit-actions" className="mono uppercase" onChange={(e) => setAction(e.target.value)} />
             </Field>
-            <datalist id="audit-actions">{AUDIT_ACTION_CODES.map((c) => <option key={c} value={c} />)}</datalist>
+            <datalist id="audit-actions">{AUDIT_ACTION_CODES.map((c) => <option key={c} value={c} label={words[c]} />)}</datalist>
             <Field label={texts.actor} className="grow">
               <input value={actorId} maxLength={36} className="mono" onChange={(e) => setActorId(e.target.value)} />
             </Field>
@@ -229,7 +242,10 @@ export function AuditPage({ ctx }: { ctx: PageContext }) {
                   <tr key={e.id}>
                     <td data-label="#" className="num">{e.chainPos}</td>
                     <td data-label={t.when} className="num" title={e.occurredAt}>{new Date(e.occurredAt).toLocaleString(lang)}</td>
-                    <td data-label={texts.action}><code>{e.action}</code></td>
+                    <td data-label={texts.action}>
+                      {words[e.action] && <span className="block">{words[e.action]}</span>}
+                      <code className={words[e.action] ? 'small muted' : undefined}>{e.action}</code>
+                    </td>
                     <td data-label={t.outcome}><Badge tone={OUTCOME_TONE[e.outcome] ?? 'neutral'}>{e.outcome}</Badge></td>
                     <td data-label={t.actor}>
                       {e.actorType === 'USER'

@@ -234,6 +234,22 @@ class PermissionMatrixIT extends IdentityIntegrationTest {
                     + "/acknowledgment")),
             new Endpoint("GET /cases/{unknown}/acknowledgment/file", Permission.APPLICATION_READ, () -> get("/api/v1/cases/" + SOMEONE
                     + "/acknowledgment/file")),
+            new Endpoint("GET /applications/{unknown}/registration-notice", Permission.APPLICATION_READ, () -> get("/api/v1/applications/"
+                    + SOMEONE + "/registration-notice"), Reach.OWN),
+            new Endpoint("GET /applications/{unknown}/registration-notice/file", Permission.APPLICATION_READ, () -> get(
+                    "/api/v1/applications/" + SOMEONE + "/registration-notice/file"), Reach.OWN),
+            new Endpoint("GET /cases/{unknown}/registration-notice", Permission.APPLICATION_READ, () -> get("/api/v1/cases/" + SOMEONE
+                    + "/registration-notice")),
+            new Endpoint("GET /cases/{unknown}/registration-notice/file", Permission.APPLICATION_READ, () -> get("/api/v1/cases/" + SOMEONE
+                    + "/registration-notice/file")),
+            new Endpoint("POST /cases/{unknown}/registration-notice", Permission.PROCEDURE_DELIVERY_RECORD, () -> post("/api/v1/cases/" + SOMEONE
+                    + "/registration-notice")),
+            new Endpoint("POST /procedures/{unknown}/delivery", Permission.PROCEDURE_DELIVERY_RECORD, () -> post("/api/v1/procedures/" + SOMEONE
+                    + "/delivery").contentType(JSON).content("{\"recipientKind\":\"HOLDER\"}")),
+            new Endpoint("POST /procedures/{unknown}/delivery/confirmation", Permission.PROCEDURE_DELIVERY_RECORD, () -> post("/api/v1/procedures/"
+                    + SOMEONE + "/delivery/confirmation").contentType(JSON).content("{\"identityNumber\":\"DEMO-ID-1\"}")),
+            new Endpoint("POST /procedures/{unknown}/delivery/rejection", Permission.PROCEDURE_DELIVERY_RECORD, () -> post("/api/v1/procedures/"
+                    + SOMEONE + "/delivery/rejection").contentType(JSON).content("{\"reason\":\"Recorded for the wrong recipient\"}")),
             new Endpoint("GET /register/titles?office=DEMOIT", Permission.REGISTER_READ, () -> get("/api/v1/register/titles").param("office", "DEMOIT"), Reach.TEST_OFFICE),
             new Endpoint("GET /register/proposals?office=DEMOIT", Permission.REGISTER_READ, () -> get("/api/v1/register/proposals").param("office", "DEMOIT"), Reach.TEST_OFFICE),
             new Endpoint("GET /register/parties?office=DEMOIT", Permission.REGISTER_READ, () -> get("/api/v1/register/parties").param("office", "DEMOIT"), Reach.TEST_OFFICE),

@@ -48,6 +48,10 @@ auditor@demo.invalid|Demo Auditor|AUDITOR|YDE1
 finance.yde@demo.invalid|Demo Finance Yaounde|FINANCE_OFFICER|YDE1
 conservator.yde@demo.invalid|Demo Conservator Yaounde|CONSERVATOR|YDE1
 conservator2.yde@demo.invalid|Demo Second Conservator Yaounde|CONSERVATOR|YDE1
+conservator3.yde@demo.invalid|Demo Third Conservator Yaounde|CONSERVATOR|YDE1
+counter.yde@demo.invalid|Demo Second Counter Yaounde|INTAKE_OFFICER|YDE1
+secretary.yde@demo.invalid|Demo Commission Secretary Yaounde|COMMISSION_SECRETARY|YDE1
+documents.yde@demo.invalid|Demo Document Officer Yaounde|DOCUMENT_OFFICER|YDE1
 admin1@demo.invalid|Demo Admin One|SYSTEM_ADMIN|YDE1
 admin2@demo.invalid|Demo Admin Two|SYSTEM_ADMIN|YDE1
 "

@@ -2,9 +2,10 @@
 // Author: Pythagore.
 // The supporting documents of an application (MVP-02, ADR-033), one row per category of its
 // type: required or optional, the latest file (name, size, date, download), earlier versions
-// folded below. While the application takes documents (a draft), each row has its own upload;
-// a new file adds a version and replaces nothing. A refusal is shown on its row, in words.
-import { useEffect, useState } from 'react'
+// folded below. While the application takes documents (a draft), each row has its own upload, in
+// one step: choosing the file sends it. A new file adds a version and replaces nothing. A refusal
+// is shown on its row, in words.
+import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../shared/api/client'
 import { fill } from '../../shared/i18n'
 import type { Lang, Texts } from '../../shared/i18n'
@@ -73,27 +74,28 @@ function CategoryRow({ texts, lang, applicationId, category, source, label, docu
   documents: Documents; canAdd: boolean; onUploaded: () => void
 }) {
   const d = texts.documents
-  const [file, setFile] = useState<File | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  // One key per chosen file: a retry of the same upload adds one version, not two.
-  const [key, setKey] = useState(() => crypto.randomUUID())
+  const [sent, setSent] = useState<string | null>(null)
+  const input = useRef<HTMLInputElement>(null)
   const [latest, ...earlier] = category.versions
   const inputId = `document-${category.code}`
 
-  const choose = (chosen: File | null) => {
-    setFile(chosen)
-    setKey(crypto.randomUUID())
-    const code = chosen && precheck(chosen, documents)
-    setProblem(code ? (d.codes[code as keyof Texts['documents']['codes']] ?? code) : null)
-  }
-
-  const send = async () => {
-    if (!file || problem) return
+  // One step: the file chosen is checked as the server would, then sent at once, with a key of its own so that a
+  // retry of the same upload adds one version, not two. A refusal is said on the row, in words.
+  const choose = async (file: File | null) => {
+    setSent(null)
+    if (!file) return
+    const code = precheck(file, documents)
+    if (code) {
+      setProblem(d.codes[code as keyof Texts['documents']['codes']] ?? code)
+      return
+    }
+    setProblem(null)
     setBusy(true)
     try {
-      await documentsApi.upload(applicationId, category.code, file, key)
-      setFile(null)
+      await documentsApi.upload(applicationId, category.code, file, crypto.randomUUID())
+      setSent(file.name)
       onUploaded()
     } catch (error) {
       setProblem(error instanceof ApiError && error.code in d.codes
@@ -101,6 +103,7 @@ function CategoryRow({ texts, lang, applicationId, category, source, label, docu
         : errorMessage(texts, error))
     } finally {
       setBusy(false)
+      if (input.current) input.current.value = ''
     }
   }
 
@@ -138,12 +141,14 @@ function CategoryRow({ texts, lang, applicationId, category, source, label, docu
       {canAdd && (
         <div className="document-upload">
           <label htmlFor={inputId} className="visually-hidden">{fill(d.chooseFor, { category: label })}</label>
-          <input id={inputId} type="file" accept={ACCEPT} aria-describedby={problem ? `${inputId}-problem` : undefined}
-            onChange={(e) => choose(e.target.files?.[0] ?? null)} />
-          <Button size="sm" icon="upload" onClick={send} busy={busy} disabled={!file || !!problem || busy}>
+          <input ref={input} id={inputId} type="file" accept={ACCEPT} className="visually-hidden" tabIndex={-1}
+            aria-describedby={problem ? `${inputId}-problem` : undefined} onChange={(e) => { void choose(e.target.files?.[0] ?? null) }} />
+          <Button size="sm" variant={latest ? 'secondary' : 'primary'} icon="upload" busy={busy} disabled={busy}
+            onClick={() => input.current?.click()}>
             {latest ? d.addVersion : d.add}
           </Button>
-          {problem && <p id={`${inputId}-problem`} className="field-error">{problem}</p>}
+          {sent && !busy && <p className="field-success" role="status">{fill(d.sent, { name: sent })}</p>}
+          {problem && <p id={`${inputId}-problem`} className="field-error" role="alert">{problem}</p>}
         </div>
       )}
     </li>

@@ -45,9 +45,12 @@ public record Tracking(ApplicationState state, Instant since, Party waitingOn, P
 
     /**
      * The title the case was registered under in the DEMO register (ADR-042 §4, step 5): its number and when. A case is
-     * not a title: the case stays APPROVED. Never the holders, the inscription or the conservator.
+     * not a title: the case stays APPROVED. Never the holders, the inscription or the conservator. After it (step 7, §6):
+     * the DEMO notice of registration once issued (its number and time; null before) and the day it was collected (null
+     * before). Never who collected it or the officer.
      */
-    public record Registration(String titleNumber, Instant registeredAt, String kind) {
+    public record Registration(String titleNumber, Instant registeredAt, String kind, String noticeNumber, Instant noticeIssuedAt,
+                               java.time.LocalDate collectedOn) {
     }
 
     /**

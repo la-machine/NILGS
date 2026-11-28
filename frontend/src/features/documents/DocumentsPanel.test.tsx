@@ -36,7 +36,7 @@ describe('the documents of an application', () => {
     expect(within(row('DEMO_PROOF_OF_RIGHT')).getByText('No file.')).toBeTruthy()
   })
 
-  it('refuses before sending what the server would refuse, and uploads the rest with a key, then reloads', async () => {
+  it('refuses before sending what the server would refuse, and sends the rest as soon as it is chosen, with a key, then reloads', async () => {
     const list = vi.spyOn(documentsApi, 'list').mockResolvedValue(listing)
     const upload = vi.spyOn(documentsApi, 'upload').mockResolvedValue(
       { id: 'n1', category: 'DEMO_PROOF_OF_RIGHT', versionNo: 1, sizeBytes: 4, type: 'application/pdf', sha256: 'c'.repeat(64) })
@@ -44,11 +44,10 @@ describe('the documents of an application', () => {
     const input = await screen.findByLabelText('Choose a file for "Proof of right (DEMO)"')
     fireEvent.change(input, { target: { files: [new File(['MZ'], 'setup.exe')] } })
     expect(screen.getByText(/Only PDF, JPEG and PNG files are accepted/)).toBeTruthy()
-    expect(within(row('DEMO_PROOF_OF_RIGHT')).getByRole('button', { name: 'Upload' })).toHaveProperty('disabled', true)
+    expect(upload).not.toHaveBeenCalled()
 
     const pdf = new File(['%PDF'], 'deed.pdf', { type: 'application/pdf' })
     fireEvent.change(input, { target: { files: [pdf] } })
-    fireEvent.click(within(row('DEMO_PROOF_OF_RIGHT')).getByRole('button', { name: 'Upload' }))
     await waitFor(() => expect(upload).toHaveBeenCalledWith('a1', 'DEMO_PROOF_OF_RIGHT', pdf, expect.stringMatching(/^[0-9a-f-]{36}$/)))
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
   })
@@ -59,7 +58,6 @@ describe('the documents of an application', () => {
     render(<DocumentsPanel texts={t('en')} lang="en" applicationId="a1" editable />)
     fireEvent.change(await screen.findByLabelText('Choose a file for "Identity document (DEMO)"'),
       { target: { files: [new File(['%PDF'], 'form.pdf')] } })
-    fireEvent.click(within(row('DEMO_IDENTITY')).getByRole('button', { name: 'Upload a new version' }))
     expect(await screen.findByText(/contains active content/)).toBeTruthy()
   })
 

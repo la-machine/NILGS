@@ -86,6 +86,20 @@ public interface ProcedureRepository {
     /** The case's open deposit and its duty receipts, for whoever records procedure B's stages (V37); empty otherwise. */
     Optional<Procedure.CaseDeposit> caseDeposit(UUID applicationId);
 
+    // --- Notice and collection (V38) ---
+
+    /** The registered case's notice and collection, for its readers; empty before registration. */
+    Optional<Procedure.Collection> collection(UUID applicationId);
+
+    /** Records the collection; the database checks everything (who, when, the notice, the holder, the identity). */
+    UUID recordDelivery(UUID applicationId, Procedure.NewDelivery delivery);
+
+    /** A second counter officer confirms the record standing, typing the identity number they see presented. */
+    UUID confirmDelivery(UUID applicationId, String identityNumber);
+
+    /** A counter officer rejects the record standing, with a reason; it is recorded again. */
+    UUID rejectDelivery(UUID applicationId, String reason);
+
     /** Opens the next round; the database checks everything again, under the case's lock. */
     UUID reconsider(UUID applicationId, long expectedVersion, List<String> addedStages, String justification);
 }

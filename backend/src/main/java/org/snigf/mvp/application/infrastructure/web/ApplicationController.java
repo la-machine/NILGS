@@ -138,8 +138,10 @@ class ApplicationController {
     /**
      * "Registered: DEMO-TF-…" (ADR-042 §4) or "Transfer registered" (step 6): the title's number, when, and whether the case
      * created the title or transferred it ({@code kind}); null until registered. Never a title document nor the holders.
+     * Step 7 (§6): the DEMO notice of registration's number and time once issued, and the day it was collected.
      */
-    record RegistrationResponse(String titleNumber, Instant registeredAt, String kind) {
+    record RegistrationResponse(String titleNumber, Instant registeredAt, String kind, String noticeNumber, Instant noticeIssuedAt,
+                                java.time.LocalDate collectedOn) {
     }
 
     /** What the office asks to carry out again (ADR-042, decision 5): stages, the applicant's action, never the reason. */
@@ -245,7 +247,8 @@ class ApplicationController {
                         .orElse(null),
                 view.stages().stream().map(s -> new StageProgressResponse(s.stage(), s.status(), s.at())).toList(),
                 view.instructions().stream().map(i -> new InstructionResponse(i.stages(), i.action(), i.at(), i.pending())).toList(),
-                view.registration().map(r -> new RegistrationResponse(r.titleNumber(), r.registeredAt(), r.kind())).orElse(null),
+                view.registration().map(r -> new RegistrationResponse(r.titleNumber(), r.registeredAt(), r.kind(), r.noticeNumber(),
+                        r.noticeIssuedAt(), r.collectedOn())).orElse(null),
                 a.declaration() == null ? null : JSON.readTree(a.declaration()), view.declarationProblems(),
                 view.parties().stream().map(p -> new PartyResponse(p.ref(), p.roles(), p.fullName(), p.status(), "UNVERIFIED_DEMO")).toList(),
                 view.reconsiderations().stream().map(r -> new ReconsiderationResponse(r.round(), r.stages(), r.openedAt(), r.decided())).toList());

@@ -24,7 +24,7 @@ const type: ApplicationType = {
 
 const found: Case = {
   id: 'c1', reference: 'DEMO-APP-2026-000001-X', typeCode: 'DEMO_REGISTRATION', state: 'COMPLETENESS_REVIEW',
-  parcelReference: 'DEMO-PCL-YDE1-2026-000001-7', officeCode: 'YDE1', applicantName: 'Demo Applicant',
+  parcelReference: 'DEMO-PCL-YDE1-2026-000001-J', officeCode: 'YDE1', applicantName: 'Demo Applicant',
   submittedAt: '2026-10-24T09:00:00Z', updatedAt: '2026-10-24T09:00:00Z', version: 3, type,
   data: { statement: 'Inherited (synthetic)' }, missing: ['MISSING_DOCUMENT:DEMO_PROOF_OF_RIGHT'],
   completeness: [{ kind: 'AUTOMATIC', missing: ['MISSING_DOCUMENT:DEMO_PROOF_OF_RIGHT'], requested: [], message: null, actorName: null, at: '2026-10-24T09:00:00Z' }],

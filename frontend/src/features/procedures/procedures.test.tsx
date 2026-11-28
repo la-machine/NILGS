@@ -273,3 +273,122 @@ describe('procedures', () => {
     expect(screen.getByText('Field visit')).toBeTruthy()
   })
 })
+
+describe('the notice of registration and the collection (ADR-042 step 7)', () => {
+  afterEach(() => { cleanup(); vi.restoreAllMocks() })
+  const holders = [{ party: 'h1', name: 'DEMO Heir Mvondo', identityKind: 'NATIONAL_ID', interest: 'CO_OWNERSHIP', shareNum: 2, shareDen: 3 },
+    { party: 'h2', name: 'DEMO Heir Essomba', identityKind: 'PASSPORT', interest: 'CO_OWNERSHIP', shareNum: 1, shareDen: 3 }]
+  const registered = (over: Partial<NonNullable<CaseProcedure['collection']>> = {}) => procedure({
+    state: 'APPROVED', gate: [], stages: [stage('CADASTRAL_REVIEW', { status: 'COMPLETED' })],
+    collection: { kind: 'CREATION', titleNumber: 'DEMO-TF-YDE1-000004-K', inscriptionNumber: 1, registeredAt: '2026-11-16T10:00:00Z',
+      deliveryRequired: true, noticeNumber: 'SNIGF-01ARZ3NDEKTSV4RRFFQ69G5FAV', noticeStatus: 'VALID', noticeIssuedAt: '2026-11-16T10:00:01Z',
+      mayIssueNotice: false, holders, delivery: null, rejectedRecords: 0, deliveryProblem: null, confirmProblem: 'DELIVERY_NOT_RECORDED',
+      rejectProblem: 'DELIVERY_NOT_RECORDED', ...over },
+  })
+
+  it('asks for a notice not issued after the registration, then shows it', async () => {
+    const missing = registered({ noticeNumber: null, noticeStatus: null, noticeIssuedAt: null, mayIssueNotice: true, deliveryProblem: 'NOTICE_NOT_ISSUED' })
+    const read = vi.spyOn(proceduresApi, 'read').mockResolvedValueOnce(missing).mockResolvedValueOnce(registered())
+    const issue = vi.spyOn(proceduresApi, 'issueNotice').mockResolvedValue({ number: 'SNIGF-01ARZ3NDEKTSV4RRFFQ69G5FAV' })
+    render(<ProcedurePanel texts={texts} lang="en" applicationId="a1" />)
+    expect(await screen.findByText(/Notice of registration not issued yet/)).toBeTruthy()
+    expect(screen.getByText('The collection follows the notice.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Record the collection' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Issue the notice' }))
+    await waitFor(() => expect(issue).toHaveBeenCalledWith('a1'))
+    expect(await screen.findByText(/DEMO notice of registration SNIGF-01ARZ3NDEKTSV4RRFFQ69G5FAV/)).toBeTruthy()
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('link', { name: 'Download the notice' }).getAttribute('href')).toBe('/api/v1/cases/a1/registration-notice/file')
+  })
+
+  it('records a collection by a holder in person with the identity presented, and never shows that number back', async () => {
+    vi.spyOn(proceduresApi, 'read').mockResolvedValue(registered())
+    const deliver = vi.spyOn(proceduresApi, 'recordDelivery').mockResolvedValue(registered({ deliveryProblem: 'AWAITING_CONFIRMATION',
+      confirmProblem: 'CONFIRMER_IS_RECORDER', rejectProblem: null,
+      delivery: { status: 'PENDING', deliveredOn: '2026-11-17', recipientKind: 'HOLDER', recipientName: 'DEMO Heir Essomba', identityKind: 'PASSPORT',
+        holderName: 'DEMO Heir Essomba', authorityReference: null, recordedByName: 'Counter One', recordedAt: '2026-11-17T09:00:00Z',
+        confirmedByName: null, confirmedAt: null } }))
+    const { container } = render(<ProcedurePanel texts={texts} lang="en" applicationId="a1" />)
+    expect(await screen.findByText('Ready for collection')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Record the collection' }))
+    fireEvent.change(screen.getByLabelText('Collected on'), { target: { value: '2026-11-17' } })
+    fireEvent.change(screen.getByLabelText('Holder'), { target: { value: 'h2' } })
+    expect((screen.getByLabelText('Identity presented') as HTMLSelectElement).value).toBe('PASSPORT')
+    expect(screen.queryByLabelText('Reference of the authority document')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Number of the identity presented'), { target: { value: ' DEMO-PP-0003 ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save the record' }))
+    await waitFor(() => expect(deliver).toHaveBeenCalledWith('a1', { deliveredOn: '2026-11-17', recipientKind: 'HOLDER', holder: 'h2',
+      identityKind: 'PASSPORT', identityNumber: 'DEMO-PP-0003' }))
+    expect(await screen.findByText(/Collected on .* by DEMO Heir Essomba \(The holder in person\); recorded by Counter One\./)).toBeTruthy()
+    expect(container.textContent).not.toContain('DEMO-PP-0003')
+    expect(screen.queryByRole('button', { name: 'Record the collection' })).toBeNull()
+    expect(container.querySelector('[data-delivery-status="PENDING"]')?.textContent).toMatch(/awaiting a second officer/)
+    expect(screen.getByText('You recorded this collection: another officer confirms it.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Confirm the collection' })).toBeNull()
+  })
+
+  const pending = (over: Partial<NonNullable<CaseProcedure['collection']>> = {}) => registered({ deliveryProblem: 'AWAITING_CONFIRMATION',
+    confirmProblem: null, rejectProblem: null,
+    delivery: { status: 'PENDING', deliveredOn: '2026-11-17', recipientKind: 'REPRESENTATIVE', recipientName: 'DEMO Proxy Ndi',
+      identityKind: 'NATIONAL_ID', holderName: 'DEMO Heir Mvondo', authorityReference: 'DEMO-POA-77', recordedByName: 'Counter One',
+      recordedAt: '2026-11-17T09:00:00Z', confirmedByName: null, confirmedAt: null }, ...over })
+
+  it('lets a second officer confirm by typing the identity they see, never shown it, then shows who confirmed', async () => {
+    vi.spyOn(proceduresApi, 'read').mockResolvedValue(pending())
+    const confirmed = pending({ deliveryProblem: 'ALREADY_COLLECTED', confirmProblem: 'ALREADY_COLLECTED', rejectProblem: 'ALREADY_COLLECTED',
+      delivery: { ...pending().collection!.delivery!, status: 'CONFIRMED', confirmedByName: 'Counter Two', confirmedAt: '2026-11-17T09:05:00Z' } })
+    const confirm = vi.spyOn(proceduresApi, 'confirmDelivery').mockResolvedValue(confirmed)
+    const { container } = render(<ProcedurePanel texts={texts} lang="en" applicationId="a1" />)
+    fireEvent.change(await screen.findByLabelText('Number of the identity you see'), { target: { value: ' DEMO-ID-PROXY-1 ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm the collection' }))
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith('a1', 'DEMO-ID-PROXY-1'))
+    expect(await screen.findByText(/Confirmed by Counter Two\./)).toBeTruthy()
+    expect(container.querySelector('[data-delivery-status="CONFIRMED"]')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Reject this record' })).toBeNull()
+  })
+
+  it('rejects a wrong record with a reason, after which it is recorded again', async () => {
+    vi.spyOn(proceduresApi, 'read').mockResolvedValue(pending())
+    const reject = vi.spyOn(proceduresApi, 'rejectDelivery').mockResolvedValue(registered({ rejectedRecords: 1 }))
+    render(<ProcedurePanel texts={texts} lang="en" applicationId="a1" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Reject this record' }))
+    fireEvent.change(screen.getByLabelText('Why is this record wrong?'), { target: { value: 'The authority document is another one' } })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Reject this record' }).at(-1)!)
+    await waitFor(() => expect(reject).toHaveBeenCalledWith('a1', 'The authority document is another one'))
+    expect(await screen.findByText('1 record rejected before.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Record the collection' })).toBeTruthy()
+  })
+
+  it('offers no download of a revoked notice, and lets a counter officer issue a new one', async () => {
+    vi.spyOn(proceduresApi, 'read').mockResolvedValueOnce(registered({ noticeStatus: 'REVOKED', mayIssueNotice: true,
+      deliveryProblem: 'NOTICE_NOT_ISSUED' })).mockResolvedValueOnce(registered({ noticeNumber: 'SNIGF-01ARZ3NDEKTSV4RRFFQ69G5FAW' }))
+    const issue = vi.spyOn(proceduresApi, 'issueNotice').mockResolvedValue({ number: 'SNIGF-01ARZ3NDEKTSV4RRFFQ69G5FAW' })
+    const { container } = render(<ProcedurePanel texts={texts} lang="en" applicationId="a1" />)
+    expect(await screen.findByText(/no longer valid: the document officer revoked or cancelled it/)).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Download the notice' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Record the collection' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Issue a new notice' }))
+    await waitFor(() => expect(issue).toHaveBeenCalledWith('a1'))
+    expect(await screen.findByText(/DEMO notice of registration SNIGF-01ARZ3NDEKTSV4RRFFQ69G5FAW/)).toBeTruthy()
+    expect(container.querySelector('[data-notice-revoked]')).toBeNull()
+  })
+
+  it('asks a representative for their name and authority document, and explains why another officer must record it', async () => {
+    vi.spyOn(proceduresApi, 'read').mockResolvedValue(registered())
+    const deliver = vi.spyOn(proceduresApi, 'recordDelivery').mockResolvedValue(registered())
+    render(<ProcedurePanel texts={texts} lang="en" applicationId="a1" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Record the collection' }))
+    fireEvent.change(screen.getByLabelText('Who collects'), { target: { value: 'REPRESENTATIVE' } })
+    fireEvent.change(screen.getByLabelText("The representative's name"), { target: { value: 'DEMO Proxy Ndi' } })
+    fireEvent.change(screen.getByLabelText('Number of the identity presented'), { target: { value: 'DEMO-ID-PROXY-1' } })
+    fireEvent.change(screen.getByLabelText('Reference of the authority document'), { target: { value: 'DEMO-POA-77' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save the record' }))
+    await waitFor(() => expect(deliver).toHaveBeenCalledWith('a1', expect.objectContaining({ recipientKind: 'REPRESENTATIVE', holder: 'h1',
+      recipientName: 'DEMO Proxy Ndi', authorityReference: 'DEMO-POA-77', identityKind: 'NATIONAL_ID' })))
+    cleanup()
+    vi.spyOn(proceduresApi, 'read').mockResolvedValue(registered({ deliveryProblem: 'RECORDER_IS_PARTY' }))
+    render(<ProcedurePanel texts={texts} lang="en" applicationId="a1" />)
+    expect(await screen.findByText('You are a person of this case: another officer records the collection.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Record the collection' })).toBeNull()
+  })
+})

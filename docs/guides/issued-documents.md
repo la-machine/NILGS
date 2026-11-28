@@ -76,7 +76,18 @@ shows (type, date, issuing office, status). The page says so in words.
 
 ## How it works
 
-**Issuance.**
+**Issuance.** Two DEMO types: the submission acknowledgment (below) and the notice of registration (ADR-042 §6, step 7,
+V38). The notice follows the same steps with these differences: the register publishes `CaseInscriptionRegistered` when a
+case's CREATION or TRANSFER is registered; `RegistrationNoticeIssuance` issues it after the commit, as the conservator
+whose signature registered it; the operation key is `REGISTRATION_NOTICE:<inscription>`; the facts come from
+`registration_notice_facts()`, and the database checks what it prints against the register before storing it; a counter
+officer asks again through `POST /api/v1/cases/{id}/registration-notice`; the applicant downloads it from
+`GET /api/v1/applications/{id}/registration-notice/file`. A case has one valid notice: once the document officer revokes
+or cancels it, asking again issues a new one, whose operation key names the one it follows
+(`REGISTRATION_NOTICE:<inscription>:AFTER:<notice>`). The database's check of what a notice prints is an ordinary
+trigger, under row-level security like its caller: its only read beyond it is `registration_notice_expected()`, the
+facts compared, for the case's issuers and the document officer re-issuing one of its notices; whoever else tries
+learns nothing, not even whether the case exists. See the [procedures guide](procedures.md).
 
 1. The applicant submits. `ApplicationService.submit` publishes `ApplicationSubmitted`.
 2. After the commit, `SubmissionAcknowledgment` calls `IssuanceService.issueSubmissionAcknowledgment`
@@ -127,6 +138,10 @@ from the row, so a field rewritten in the database no longer matches what was si
 - A re-issue creates a new document with a new number for the same application and holder,
   signed again, and marks the old one superseded with a pointer to the new one.
 - The old file still verifies as genuine, answered `SUPERSEDED` with the replacement's number.
+- A document that is no longer valid is never handed out again as if it stood: its file is served
+  to nobody (`409 DOCUMENT_NOT_VALID`), the applicant's screen no longer offers it, and its file and
+  its number verify with its status. A copy downloaded earlier still exists; its QR code and number
+  lead to the verification, which says it is revoked.
 - The database enforces every rule; a reason of 10 to 1000 characters is kept.
 
 **Incidents.**

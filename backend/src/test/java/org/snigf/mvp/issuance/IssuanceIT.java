@@ -176,12 +176,19 @@ class IssuanceIT extends CaseFlowIntegrationTest {
         assertThat(verify(d.pdf()).path("outcome").asString("")).as("the old file is genuine but superseded").isEqualTo("SUPERSEDED");
         assertThat(json.readTree(d.applicant().send(get(APPS + "/" + d.applicationId() + "/acknowledgment")).getContentAsString())
                 .path("number").asString("")).isEqualTo(next);
+        assertThat(d.applicant().send(get(APPS + "/" + d.applicationId() + "/acknowledgment/file")).getHeader("Content-Disposition"))
+                .as("the replacement is what is downloaded").contains(next);
 
         // Revoke the replacement: final; revoking twice is refused.
         assertThat(sendJson(officer.browser(), post("/api/v1/issued-documents/" + next + "/revocation"),
                 reason("Application withdrawn by the office")).getStatus()).isEqualTo(200);
         assertThat(json.readTree(mvc.perform(get(PUBLIC + "/" + next)).andReturn().getResponse().getContentAsString())
                 .path("outcome").asString("")).isEqualTo("REVOKED");
+        // A revoked document is never handed out again as if it stood: its file is no longer served, to anyone.
+        MockHttpServletResponse stale = d.applicant().send(get(APPS + "/" + d.applicationId() + "/acknowledgment/file"));
+        assertThat(stale.getStatus()).isEqualTo(409);
+        assertThat(code(stale)).isEqualTo("DOCUMENT_NOT_VALID");
+        assertThat(intake.browser().send(get("/api/v1/cases/" + d.applicationId() + "/acknowledgment/file")).getStatus()).isEqualTo(409);
         assertThat(code(sendJson(officer.browser(), post("/api/v1/issued-documents/" + next + "/cancellation"),
                 reason("Cancelling a revoked document")))).isEqualTo("NOT_VALID");
         assertThat(timelineActions(d.applicationId())).contains("DOCUMENT_ISSUED", "DOCUMENT_SUPERSEDED", "DOCUMENT_REVOKED");

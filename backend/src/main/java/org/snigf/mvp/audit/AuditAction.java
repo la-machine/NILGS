@@ -139,6 +139,12 @@ public enum AuditAction {
     PROCEDURE_OBJECTOR_IDENTITY_READ,
     /** A CREATION proposed from an approved case (ADR-042 step 5). Its registration is REGISTER_INSCRIPTION_REGISTERED. */
     PROCEDURE_REGISTRATION_PROPOSED,
+    /** The DEMO notice of registration issued, or not issued for now (ADR-042 step 7), and its physical collection recorded,
+     * then confirmed or rejected by a second counter officer. */
+    PROCEDURE_NOTICE_ISSUED,
+    PROCEDURE_DELIVERY_RECORDED,
+    PROCEDURE_DELIVERY_CONFIRMED,
+    PROCEDURE_DELIVERY_REJECTED,
     /** The persons of a case (ADR-043): a counter file kept or read, an identity transcribed or corrected, the ownership statement
      * and a mandate recorded, a version checked by a second officer. Never the identity numbers themselves. */
     CASE_PARTY_FILE_ADDED,

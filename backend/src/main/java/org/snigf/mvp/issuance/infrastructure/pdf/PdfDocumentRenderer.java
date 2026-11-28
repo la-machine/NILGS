@@ -36,9 +36,11 @@ import org.snigf.mvp.issuance.domain.Verification;
 import org.springframework.stereotype.Component;
 
 /**
- * Draws issued documents with PDFBox and their QR code with ZXing (ADR-039), template
- * {@code ack-demo-1}: an A4 page, French and English, a red "DEMONSTRATION — NO LEGAL VALUE"
- * banner, the facts, the number, and a QR code to the public verification page. The number is also
+ * Draws issued documents with PDFBox and their QR code with ZXing (ADR-039). Template {@code ack-demo-1}: an A4 page,
+ * French and English, a red "DEMONSTRATION — NO LEGAL VALUE" banner, the facts, the number, and a QR code to the public
+ * verification page. Template {@code notice-demo-1} (ADR-042 §6): the notice of registration, the same banner and, at the
+ * foot of every page, "not a land title, not a certificate of ownership, no legal effect"; its holders run onto further
+ * pages when there are many. The number is also
  * written in the PDF's metadata ({@value #NUMBER_KEY}), so a presented file names what it claims to be.
  * Only the standard fonts are used: nothing is embedded or fetched; a character those fonts cannot
  * draw is printed as "?".
@@ -54,11 +56,111 @@ class PdfDocumentRenderer implements DocumentRenderer {
     private final PDType1Font regular = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
     private final PDType1Font bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
 
+    /** The words of ADR-042 §6, on every page of a notice. */
+    static final String[] NOTICE_WARNING = {
+        "DÉMO — avis d'inscription au registre de démonstration SNIGF. Pas un titre foncier. Pas un certificat de propriété.",
+        "Aucun effet juridique.",
+        "DEMO — notice of registration in the SNIGF demonstration register. Not a land title. Not a certificate of ownership.",
+        "No legal effect.",
+    };
+    private static final int HOLDERS_FIRST_PAGE = 10;
+    private static final int HOLDERS_PER_PAGE = 30;
+
     @Override
     public byte[] render(DocumentType type, String number, Map<String, String> printed, Instant issuedAt, String verifyUrl) {
-        if (type != DocumentType.DEMO_SUBMISSION_ACKNOWLEDGMENT) {
-            throw new IllegalArgumentException("no template for " + type);
+        return switch (type) {
+            case DEMO_SUBMISSION_ACKNOWLEDGMENT -> acknowledgment(number, printed, issuedAt, verifyUrl);
+            case DEMO_REGISTRATION_NOTICE -> notice(number, printed, issuedAt, verifyUrl);
+        };
+    }
+
+    private byte[] notice(String number, Map<String, String> printed, Instant issuedAt, String verifyUrl) {
+        String holderText = printed.getOrDefault("holders", "");
+        java.util.List<String> holders = holderText.isEmpty() ? java.util.List.of() : java.util.List.of(holderText.split("\n"));
+        boolean transfer = "TRANSFER".equals(printed.get("kind"));
+        try (PDDocument pdf = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            PDDocumentInformation info = pdf.getDocumentInformation();
+            info.setTitle("SNIGF DEMO - Avis d'inscription / Notice of registration");
+            info.setProducer(PRODUCER);
+            info.setCreator(PRODUCER);
+            info.setCustomMetadataValue(NUMBER_KEY, number);
+            int pages = 1 + (Math.max(0, holders.size() - HOLDERS_FIRST_PAGE) + HOLDERS_PER_PAGE - 1) / HOLDERS_PER_PAGE;
+            int next = 0;
+            for (int p = 0; p < pages; p++) {
+                PDPage page = new PDPage(PDRectangle.A4);
+                pdf.addPage(page);
+                float w = page.getMediaBox().getWidth();
+                float top = page.getMediaBox().getHeight();
+                try (PDPageContentStream c = new PDPageContentStream(pdf, page)) {
+                    banner(c, w, top);
+                    float y;
+                    if (p == 0) {
+                        text(c, bold, 17, 40, top - 140, "Avis d'inscription (DÉMO)");
+                        text(c, regular, 13, 40, top - 158, "Notice of registration (DEMO)");
+                        y = top - 196;
+                        for (String[] row : new String[][] {
+                                {"Référence du dossier / Case reference", printed.get("reference")},
+                                {"Titre foncier (DÉMO) / Land title (DEMO)", printed.get("titleNumber")},
+                                {transfer ? "Inscription n° / Inscription no. — Mutation / Transfer"
+                                          : "Inscription n° / Inscription no. — Immatriculation / Creation", printed.get("inscriptionNumber")},
+                                {"Inscrit le / Registered on", when(printed.get("registeredAt"))},
+                                {"Conservation / Office", printed.get("office")},
+                                {"Parcelle / Parcel", printed.get("parcel")},
+                                {"Émis le / Issued on", WHEN.format(issuedAt)},
+                        }) {
+                            text(c, regular, 9, 40, y, row[0]);
+                            text(c, bold, 11, 40, y - 14, row[1] == null ? "" : row[1]);
+                            y -= 34;
+                        }
+                        text(c, regular, 9, 40, y, "Numéro du document / Document number");
+                        text(c, bold, 12, 40, y - 16, number);
+                        y -= 40;
+                        PDImageXObject qr = LosslessFactory.createFromImage(pdf, qr(verifyUrl));
+                        c.drawImage(qr, w - 40 - 130, top - 330, 130, 130);
+                        text(c, regular, 9, 40, y, "Titulaires inscrits / Registered holders");
+                        y -= 16;
+                    } else {
+                        text(c, regular, 9, 40, top - 92, "Titulaires inscrits (suite) / Registered holders (continued) — " + number);
+                        y = top - 112;
+                    }
+                    int limit = p == 0 ? HOLDERS_FIRST_PAGE : HOLDERS_PER_PAGE;
+                    for (int k = 0; k < limit && next < holders.size(); k++, next++) {
+                        text(c, bold, 10, 48, y, holders.get(next));
+                        y -= 15;
+                    }
+                    float foot = 40 + 13 * (NOTICE_WARNING.length + 3);
+                    if (p == 0) {
+                        text(c, regular, 8.5f, 40, foot, "Vérifier / Verify: " + verifyUrl);
+                    }
+                    text(c, regular, 8, w - 90, 40, (p + 1) + " / " + pages);
+                    float line = foot - 20;
+                    for (String warning : NOTICE_WARNING) {
+                        text(c, bold, 8.5f, 40, line, warning);
+                        line -= 13;
+                    }
+                }
+            }
+            pdf.save(out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException("the document could not be drawn", e);
         }
+    }
+
+    /** The red DEMO banner across the top, and the system's name under it. */
+    private void banner(PDPageContentStream c, float w, float top) throws IOException {
+        c.setNonStrokingColor(0.72f, 0.11f, 0.11f);
+        c.addRect(0, top - 64, w, 64);
+        c.fill();
+        c.setNonStrokingColor(1f, 1f, 1f);
+        text(c, bold, 15, 40, top - 30, "DÉMONSTRATION — SANS VALEUR LÉGALE");
+        text(c, bold, 12, 40, top - 50, "DEMONSTRATION — NO LEGAL VALUE");
+        c.setNonStrokingColor(0f, 0f, 0f);
+        text(c, regular, 10, 40, top - 92, "SNIGF — Système National Intégré de Gouvernance Foncière");
+        text(c, regular, 10, 40, top - 106, "National Integrated Land Governance System");
+    }
+
+    private byte[] acknowledgment(String number, Map<String, String> printed, Instant issuedAt, String verifyUrl) {
         try (PDDocument pdf = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             PDDocumentInformation info = pdf.getDocumentInformation();
             info.setTitle("SNIGF DEMO - Accusé de réception / Submission acknowledgment");
@@ -70,16 +172,7 @@ class PdfDocumentRenderer implements DocumentRenderer {
             float w = page.getMediaBox().getWidth();
             float top = page.getMediaBox().getHeight();
             try (PDPageContentStream c = new PDPageContentStream(pdf, page)) {
-                // The DEMO banner, across the top.
-                c.setNonStrokingColor(0.72f, 0.11f, 0.11f);
-                c.addRect(0, top - 64, w, 64);
-                c.fill();
-                c.setNonStrokingColor(1f, 1f, 1f);
-                text(c, bold, 15, 40, top - 30, "DÉMONSTRATION — SANS VALEUR LÉGALE");
-                text(c, bold, 12, 40, top - 50, "DEMONSTRATION — NO LEGAL VALUE");
-                c.setNonStrokingColor(0f, 0f, 0f);
-                text(c, regular, 10, 40, top - 92, "SNIGF — Système National Intégré de Gouvernance Foncière");
-                text(c, regular, 10, 40, top - 106, "National Integrated Land Governance System");
+                banner(c, w, top);
                 text(c, bold, 17, 40, top - 140, "Accusé de réception de demande");
                 text(c, regular, 13, 40, top - 158, "Application submission acknowledgment");
                 float y = top - 196;

@@ -13,7 +13,8 @@ is in ADR-042.
 | --- | --- | --- |
 | 2 | the procedures in the type catalogue, the stage catalogue, the permissions and the commission secretary role | V31 |
 | 3 | stage records, corrections, evidence, the gate on approval, the screens | V32 |
-| 4 to 7 | publication and objections, registration (A), mutation (B), notice and delivery | V33 to V36, to come |
+| 4 to 6 | publication and objections, registration (A), mutation (B) | V33 to V37 |
+| 7 | the DEMO notice of registration and its collection | V38 |
 
 ## The three DEMO application types
 
@@ -211,7 +212,16 @@ For a procedure A case, the applicant declares, in the draft, **Persons of the c
 - each intended owner's interest and exact share, from the supporting documents. Nothing is split equally by default;
 - whom each representative represents.
 
-The draft says what is still missing; the case cannot be submitted until nothing is.
+The draft says what is still missing while the applicant types, under **Still to complete**. Each point names the
+person ("Person 1: enter the full name", "Frank: the name must contain "DEMO""). It names the cause, never its
+consequences: a person whose name lacks "DEMO" still counts as the applicant and the intended owner. Each field shows
+its own error once it has been left, and every field shows it after an attempted submission. **Submit** lists these
+points without asking for confirmation and saves the draft as it is. The case cannot be submitted until nothing is
+missing. The server checks again on submission, and anything it still refuses is listed in the same place.
+
+Names and identity numbers are fictitious and contain "DEMO" in capitals, for example `DEMO Jeanne Ngo` and
+`DEMO-123456`. A sole owner holds **Ownership** for 1 / 1, which is the default interest when there is one owner. Several
+owners each hold **Co-ownership**, with shares totalling 1.
 
 At intake:
 1. The intake officer scans each document presented at the counter (identity documents, ownership evidence, mandates)
@@ -331,10 +341,59 @@ since the decision; a conservator who handled the case or received its counter d
 These four acts are kept apart:
 1. registering in the register (step 5 for procedure A's CREATION, step 6 for procedure B's TRANSFER, both done);
 2. generating the official title document (a future, legally authorised workflow; none today);
-3. issuing the DEMO notice of registration (step 7);
-4. the physical delivery (step 7).
+3. issuing the DEMO notice of registration (step 7, done);
+4. the physical delivery (step 7, done).
 
-None implies another.
+None implies another: the notice is issued after the registration, never with it, and it is not a title document.
+
+## The notice of registration and the collection (step 7)
+
+1. **The notice.** Once a case's CREATION or TRANSFER is registered, SNIGF issues a DEMO notice of registration for the
+   applicant: the title, the inscription, its time and the holders, and on every page "not a land title, not a
+   certificate of ownership, no legal effect". It is signed and verifiable like the acknowledgment
+   ([issued documents](issued-documents.md)). The applicant reads "DEMO notice of registration issued on …", downloads the
+   PDF and verifies it.
+2. **If it was not issued** (key custody unavailable), the registration stands. The procedure panel shows "Notice of
+   registration not issued yet"; a counter officer of the office clicks **Issue the notice**. However often it is asked
+   for, one valid notice per case.
+3. **If the document officer revokes or cancels it** ([issued documents](issued-documents.md)), it is never valid again:
+   the applicant no longer reads it nor downloads it, the office no longer downloads it, nothing is handed over, and its
+   file and its number verify as revoked. The procedure panel says so; a counter officer clicks **Issue a new notice**,
+   which names the one it follows. Asked for again, it stays that one.
+4. **The collection.** The case then reads **Ready for collection**. A counter officer (`procedure.delivery.record`)
+   clicks **Record the collection**: the date, the holder, and who collects:
+   - the holder in person, presenting the identity the register holds for them now (kind and number);
+   - or a representative of that holder, with their own name and identity and the reference of their authority document.
+5. **The confirmation.** The record awaits a second counter officer of the office, never its recorder. They look at the
+   identity document presented and type its number in **Number of the identity you see**: the screen never shows the
+   number recorded, and a different one is refused (`CONFIRMATION_MISMATCH`). **Confirm the collection** makes the case
+   collected, for good. A wrong record (the wrong holder, authority document or date) is rejected by either officer with
+   a reason (**Reject this record**), then recorded again.
+
+   The applicant reads "Collected on …" once it is confirmed, never who collected it nor who recorded or confirmed it.
+
+**A holder's identity has changed** (a renewed identity card): the holder cannot collect in person on the old one. A
+conservator corrects the register first: a CORRECTION of the case's inscription naming the holder with their current
+identity, signed by two conservators ([land register](land-register.md)). The collection, and any new notice, then read
+the corrected holder; the old identity is refused (`RECIPIENT_NOT_HOLDER`, `RECIPIENT_IDENTITY_MISMATCH`). A
+representative can collect meanwhile.
+
+**Refused:** a collection before the notice (`NOTICE_NOT_ISSUED`), by the applicant or a person of the case
+(`RECORDER_IS_PARTY`), by anyone without `procedure.delivery.record` at the office (`DELIVERY_NOT_PERMITTED`), dated in
+the future or before the registration (`DELIVERY_DATE_INVALID`), for someone who is not a registered holder
+(`RECIPIENT_NOT_HOLDER`), with another identity than the holder's (`RECIPIENT_IDENTITY_MISMATCH`), a representative
+without an authority document (`AUTHORITY_REQUIRED`) or presenting the holder's own identity (`REPRESENTATIVE_IS_HOLDER`),
+a second record while one awaits its confirmation (`AWAITING_CONFIRMATION`), and a second collection
+(`ALREADY_COLLECTED`). The confirmation is refused to the recorder (`CONFIRMER_IS_RECORDER`), with another number
+(`CONFIRMATION_MISMATCH`), and once the notice is no longer valid (`NOTICE_NOT_ISSUED`); a rejection needs a reason of
+10 to 500 characters (`REASON_REQUIRED`). The notice is refused to the applicant and to another office, when what it
+prints differs from the register, and while the case has a valid one.
+
+**What the database guarantees, and what it cannot.** Two counter officers are needed for every collection, never the
+applicant or a person of the case. Staff accounts carry no identity document, so the database cannot tell whether a
+representative is one of its own officers: an officer collecting for someone needs a second officer to confirm what
+they see at the counter, and two officers acting together are not stopped. The authority document is kept as its
+reference, not a scanned copy (owner's decision, 21 Nov 2026).
 
 ## How to do it again
 
@@ -349,6 +408,7 @@ None implies another.
 
 ```bash
 docker compose --profile test run --rm --build dbtest     # pgTAP 32 to 39, and the races
+bash infra/scripts/e2e.sh                                  # both procedures, submission to collection (e2e/tests/procedures.ts)
 cd backend && ./mvnw verify -Dit.test='ApplicationTypeConfigIT,ProcedureIT,ReviewIT,RoleSeedIT,PermissionMatrixIT' \
   -Dtest='ProcedureTest,PermissionMatrixTest,EndpointAnnotationArchTest,NoticeRateLimiterTest'
 cd frontend && npx vitest run src/features/procedures
@@ -371,6 +431,11 @@ cd frontend && npx vitest run src/features/procedures
 | A supervisor cannot decide an objection | they recorded it, review or decide the case, or recorded one of its stages | another supervisor of the office decides it |
 | The development journey waits 30 days for the objection period | the local `.env` predates `SNIGF_PROCEDURE_OBJECTION_PERIOD=PT5M` | run `bash infra/scripts/dev-setup.sh`, then recreate the app |
 | A test needs the period over | the notice is append-only | as the schema owner, disable `procedure_notice_append_only`, move `opens_at` and `closes_at` back, enable it again (pgTAP `34`, `ProcedureIT`) |
+| A conservator gets 403 opening procedure B's case | before 21 Nov 2026 the view asked for `application.read` | it now admits `procedure.stage.title` at the case's office |
+| **Confirm the collection** does not appear | you recorded it (`CONFIRMER_IS_RECORDER`) | another counter officer of the office confirms |
+| The confirmation answers `CONFIRMATION_MISMATCH` | the number typed is not the one recorded | look at the document again; if the record is wrong, **Reject this record** and record it again |
+| A holder in person is refused with `RECIPIENT_NOT_HOLDER` although named on the title | the register was corrected: the holder now has another identity (another party) | choose the holder as the panel lists them now, with their current identity |
+| The notice's download answers `DOCUMENT_NOT_VALID` (409) | the document officer revoked or cancelled it | a counter officer issues a new notice from the procedure panel |
 | The application stops at start with `... hint: give both languages or neither (at most 200 characters)` | a field's hint in `application-types.json` is longer than 200 characters | shorten it; put longer guidance in the screens |
 | A transfer case is refused at submission: `TITLE_NOT_FOUND`, `TITLE_NOT_ON_PARCEL` or `TITLE_CASE_OPEN` | the number is unknown at the parcel's office, the title rests on another parcel, or another open case names it | correct the number or the parcel; wait for the other case, or withdraw it |
 | **Title verification** is refused: `TRANSFERORS_NOT_HOLDERS` | a holder of the title matches no transferor, or a transferor no holder (identity kind and number) | the applicant's declaration names every holder; intake transcribes each identity as the document says |

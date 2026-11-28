@@ -21,7 +21,11 @@ import { STANDING_TONE, STATUS_TONE } from './tones'
 const POLL_MS = 2000
 const POLLS = 15
 
-export function PaymentPanel({ texts, lang, applicationId }: { texts: Texts; lang: Lang; applicationId: string }) {
+export function PaymentPanel({ texts, lang, applicationId, onStanding }: {
+  texts: Texts; lang: Lang; applicationId: string
+  /** Told where the payment stands each time it is read, so that the page can say whose turn it is. */
+  onStanding?: (standing: PaymentView['standing']) => void
+}) {
   const p = texts.payments
   const [view, setView] = useState<PaymentView | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
@@ -37,6 +41,8 @@ export function PaymentPanel({ texts, lang, applicationId }: { texts: Texts; lan
       .catch((e) => { if (current) setFailure(errorMessage(texts, e)) })
     return () => { current = false }
   }, [applicationId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { if (view) onStanding?.(view.standing) }, [view?.standing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // A pending payment: read it again until the provider's answer arrives, a few times only.
   const waiting = view?.standing === 'PENDING' && polls < POLLS
@@ -77,7 +83,7 @@ export function PaymentPanel({ texts, lang, applicationId }: { texts: Texts; lan
         <dl className="properties">
           <div><dt>{p.fee}</dt><dd className="num strong">{formatAmount(lang, fee.amount, fee.currency)}</dd></div>
           <div><dt>{p.feeLabel}</dt><dd>{lang === 'fr' ? fee.labelFr : fee.labelEn}</dd></div>
-          <div><dt>{p.gate}</dt><dd>{view.requiredBeforeAcceptance ? p.gateOn : p.gateOff}</dd></div>
+          <div><dt>{p.gate}</dt><dd>{view.requiredBeforeAcceptance ? (view.standing === 'PAID' ? p.gateMet : p.gateOn) : p.gateOff}</dd></div>
         </dl>
       )}
       {current && (

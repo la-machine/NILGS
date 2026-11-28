@@ -27,10 +27,12 @@ import org.snigf.mvp.keys.KeyServiceException;
 import org.snigf.mvp.keys.Signature;
 import org.snigf.mvp.records.SignedRecord;
 import org.snigf.mvp.records.SignedRecords;
+import org.snigf.mvp.register.CaseInscriptionRegistered;
 import org.snigf.mvp.register.domain.InscriptionCanonical;
 import org.snigf.mvp.register.domain.Register;
 import org.snigf.mvp.register.domain.RegisterRepository;
 import org.snigf.mvp.shared.db.DatabaseActor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -69,9 +71,10 @@ public class RegisterService {
     private final DocumentFiles files;
     private final RegisterWrites writes;
     private final DepositDocuments documents;
+    private final ApplicationEventPublisher events;
 
     RegisterService(RegisterRepository register, SignedRecords records, AuditRecorder audit, DatabaseActor actor, RegisterProperties properties,
-                    DocumentFiles files, RegisterWrites writes, DepositDocuments documents) {
+                    DocumentFiles files, RegisterWrites writes, DepositDocuments documents, ApplicationEventPublisher events) {
         this.register = register;
         this.records = records;
         this.audit = audit;
@@ -80,6 +83,7 @@ public class RegisterService {
         this.files = files;
         this.writes = writes;
         this.documents = documents;
+        this.events = events;
     }
 
     // --- Reading ------------------------------------------------------------------------------
@@ -370,6 +374,10 @@ public class RegisterService {
         if (act == Register.SigningAct.CONFIRM) {
             audit.record(AuditEvent.of(AuditAction.REGISTER_INSCRIPTION_REGISTERED, AuditOutcome.SUCCESS).withEntity(ENTITY_INSCRIPTION, id)
                     .withEntityRef(after.titleNumber()).withDetails(details));
+        }
+        // A case's CREATION or TRANSFER, registered: its DEMO notice is issued after this transaction commits (ADR-042 §6).
+        if ("REGISTERED".equals(after.status()) && after.applicationId() != null) {
+            events.publishEvent(new CaseInscriptionRegistered(after.applicationId(), id, staff.userId()));
         }
         return after;
     }

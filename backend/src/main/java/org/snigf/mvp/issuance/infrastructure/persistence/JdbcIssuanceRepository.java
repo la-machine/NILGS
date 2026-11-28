@@ -58,6 +58,20 @@ class JdbcIssuanceRepository implements IssuanceRepository {
     }
 
     @Override
+    public Optional<NoticeFacts> registrationNoticeFacts(UUID applicationId) {
+        return jdbc.sql("""
+                        SELECT inscription_id, inscription_number, kind, title_number, registered_at, reference, office_code,
+                               parcel_reference, applicant_id, holders::text AS holders
+                          FROM registration_notice_facts(:id)""")
+                .param("id", applicationId)
+                .query((rs, n) -> new NoticeFacts(rs.getObject("inscription_id", UUID.class), rs.getInt("inscription_number"),
+                        rs.getString("kind"), rs.getString("title_number"), instant(rs, "registered_at"), rs.getString("reference"),
+                        rs.getString("office_code"), rs.getString("parcel_reference"), rs.getObject("applicant_id", UUID.class),
+                        json.readValue(rs.getString("holders"), new TypeReference<List<Holder>>() { })))
+                .optional();
+    }
+
+    @Override
     public void lockOperation(String operationKey) {
         jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended('snigf.issuance:' || :key, 0))")
                 .param("key", operationKey).query().singleRow();

@@ -37,6 +37,7 @@ export function ApplicationDetailPage({ ctx, id, params }: { ctx: PageContext; i
   const [failure, setFailure] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [responded, setResponded] = useState(false)
+  const [paymentDue, setPaymentDue] = useState(false)
 
   useEffect(() => {
     let current = true
@@ -51,18 +52,18 @@ export function ApplicationDetailPage({ ctx, id, params }: { ctx: PageContext; i
 
   if (failure) {
     return (
-      <div className="page page-narrow">
+      <div className="page page-form">
         <PageHeader title={a.draft} breadcrumbLabel={texts.shell.breadcrumb} crumbs={crumbs} />
         <EmptyState icon="alert" title={a.loadFailed}
           action={<Button icon="refresh" onClick={() => setAttempt(attempt + 1)}>{texts.common.retry}</Button>}>{failure}</EmptyState>
       </div>
     )
   }
-  if (!application) return <div className="page page-narrow" aria-busy="true"><Skeleton lines={8} /></div>
+  if (!application) return <div className="page page-form" aria-busy="true"><Skeleton lines={8} /></div>
 
   const submittedRef = params.get('submitted')
   return (
-    <div className="page page-narrow">
+    <div className="page page-form">
       <PageHeader title={application.reference ?? a.draft} description={typeName(lang, application.type)}
         breadcrumbLabel={texts.shell.breadcrumb} crumbs={crumbs}
         meta={<Badge tone={STATE_TONE[application.state]}>{a.states[application.state]}</Badge>} />
@@ -71,11 +72,13 @@ export function ApplicationDetailPage({ ctx, id, params }: { ctx: PageContext; i
       )}
       {responded && <Alert tone="success" title={texts.completeness.respondedTitle}>{texts.completeness.respondedText}</Alert>}
       {params.get('saved') && application.state === 'DRAFT' && <Alert tone="success">{a.saved}</Alert>}
-      {application.state !== 'DRAFT' && <TrackingCard texts={texts} lang={lang} application={application} />}
+      {application.state !== 'DRAFT' && <TrackingCard texts={texts} lang={lang} application={application} paymentDue={paymentDue} />}
+      {/* The payment right after where the case stands: when it is due, it is the next thing to do. */}
+      {application.state !== 'DRAFT' && <PaymentPanel texts={texts} lang={lang} applicationId={application.id}
+        onStanding={(s) => setPaymentDue(s === 'DUE')} />}
       {application.state !== 'DRAFT' && <StageProgress texts={texts} lang={lang} stages={application.stages} instructions={application.procedureInstructions}
         reconsiderations={application.reconsiderations} />}
       {application.state !== 'DRAFT' && <AcknowledgmentCard texts={texts} lang={lang} applicationId={application.id} />}
-      {application.state !== 'DRAFT' && <PaymentPanel texts={texts} lang={lang} applicationId={application.id} />}
       {application.state === 'DRAFT' && <DraftForm ctx={ctx} type={application.type} draft={application} />}
       {application.state === 'INFO_REQUESTED' && (
         <InfoRequestPanel key={application.version} texts={texts} lang={lang} application={application}
@@ -95,7 +98,7 @@ function Submitted({ texts, lang, application }: { texts: Texts; lang: Lang; app
         <DecisionCard texts={texts} lang={lang}
           decision={{ outcome: application.decision.outcome, grounds: application.decision.grounds, decidedAt: application.decision.decidedAt }} />
       )}
-      <RegistrationNotice texts={texts} lang={lang} registration={application.registration} />
+      <RegistrationNotice texts={texts} lang={lang} registration={application.registration} applicationId={application.id} />
       <PartiesStatus texts={texts} parties={application.parties} />
       <Card title={a.summaryTitle} icon="info">
         <dl className="properties">

@@ -54,6 +54,13 @@ database (row-level security), so one forgotten check cannot leak someone's clai
    - a parcel reference with a bad shape or check character.
 
    Saving moves the draft to the current version of its type.
+
+   In the browser, **Submit** first checks what it can tell on its own (`form.ts` `missingItems`, `isParcelReference`,
+   and the persons of the case, `declarationCheck.ts`): every required field left empty, the parcel reference and its
+   check character, the declaration. If anything is missing, it lists it all at once, marks each field, saves the draft
+   and asks no confirmation. The summary follows each correction and disappears when nothing is missing. Only a
+   complete draft reaches the confirmation and the server, which checks everything again. What the server answered
+   stays on screen until something is changed.
 3. **Submission.**
    1. The service checks the draft against the current version, with every required field.
    2. It checks the parcel: named, then active through `ParcelDirectory`.

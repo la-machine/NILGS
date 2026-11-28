@@ -17,11 +17,17 @@
 //   - the DEMO land register (register.ts), with two conservators;
 //   - professional accounts (professionals.ts): a notary requests, two administrators verify and
 //     approve, the notary deposits on the register's title, sees a counter deposit's conflict under
-//     review until a second conservator decides it, and a conservator registers the transfer.
+//     review until a second conservator decides it, and a conservator registers the transfer;
+//   - the procedures (procedures.ts, ADR-042): an immatriculation and a transfer from submission to
+//     collection, each registered by two conservators who never handled it, the notice issued,
+//     revoked, issued again, and issued after key custody was withheld, each collection confirmed
+//     by a second counter officer. The immatriculation opens before the register journeys, so its
+//     objection period runs meanwhile, and closes after the professional journeys.
 import { expect, test } from '@playwright/test'
 import type { Browser } from '@playwright/test'
 import { applicationJourneys } from './applications'
 import { parcelJourneys } from './parcels'
+import { procedureJourneys } from './procedures'
 import { professionalJourneys } from './professionals'
 import { registerJourneys } from './register'
 import { designTour } from './tour'
@@ -40,6 +46,9 @@ let surveyor: Person
 let intake: Person
 let reviewer: Person
 let decider: Person
+let keeper: Person
+let counter: Person
+let secretary: Person
 let officerId: string
 let auditorId: string
 
@@ -56,10 +65,13 @@ test.beforeAll(async ({ browser }, info) => {
   intake = await Person.open(browser, 'intake')
   reviewer = await Person.open(browser, 'reviewer')
   decider = await Person.open(browser, 'decider')
+  keeper = await Person.open(browser, 'keeper')
+  counter = await Person.open(browser, 'counter')
+  secretary = await Person.open(browser, 'secretary')
 })
 
 test.afterAll(async () => {
-  for (const person of [applicant, admin1, admin2, officer, auditor, supervisor, surveyor, intake, reviewer, decider]) {
+  for (const person of [applicant, admin1, admin2, officer, auditor, supervisor, surveyor, intake, reviewer, decider, keeper, counter, secretary]) {
     await person?.context.close()
   }
 })
@@ -73,7 +85,7 @@ test('an applicant signs in with a password and sees no back-office panel', asyn
 })
 
 test('staff enrol two security keys, then sign in again by proving one', async () => {
-  for (const person of [admin1, admin2, officer, auditor, supervisor, surveyor, intake, reviewer, decider]) {
+  for (const person of [admin1, admin2, officer, auditor, supervisor, surveyor, intake, reviewer, decider, keeper, counter, secretary]) {
     await person.signIn()
   }
   officerId = (await officer.session()).userId
@@ -153,7 +165,7 @@ test('a special grant is spent only by the action, after confirmation, never by 
 
   const account = await officer.open('My account')
   await expect(account.getByText('Special grants in force')).toBeVisible()
-  await expect(account.getByText('1 use(s) left').first()).toBeVisible()
+  await expect(account.getByText('1 use left').first()).toBeVisible()
   const audit = await officer.open('Audit trail')
   const keysCard = audit.locator('section.card', { has: officer.heading('Public keys') })
   await expect(keysCard).toContainText('special grant')
@@ -310,9 +322,17 @@ const parcelReference = parcelJourneys(() => ({ cadastral: officer, colleague: s
 applicationJourneys(() => ({ applicant, intake, reviewer, decider, surveyor, admin: admin1, auditor, supervisor,
   documents: supervisor, cadastral: officer }), parcelReference)
 
+// The procedures (ADR-042): the officer, a cadastral officer and a conservator, handles the immatriculation; the
+// keeper, a third conservator, proposes it and verifies the transfer's title; the surveyor confirms both.
+const procedures = procedureJourneys(() => browserRef, () => ({ applicant, intake, counter, cadastral: officer, secretary, reviewer, decider,
+  documents: supervisor, conservator: surveyor, keeper }), () => notaryOf())
+procedures.opening()
+
 const journeyTitle = registerJourneys(() => ({ first: officer, second: surveyor }), parcelReference)
 
 // The officer is a conservator: they register the notary's deposit on the register's title.
-professionalJourneys(() => browserRef, () => ({ verifier: admin1, approver: admin2, conservator: officer, secondConservator: surveyor }), journeyTitle)
+const notaryOf = professionalJourneys(() => browserRef, () => ({ verifier: admin1, approver: admin2, conservator: officer, secondConservator: surveyor }), journeyTitle)
+
+procedures.closing()
 
 designTour(() => ({ cadastral: officer, admin: admin1, auditor, reference: parcelReference }))

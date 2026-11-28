@@ -39,6 +39,8 @@ export function registerJourneys(people: () => RegisterPeople, parcelReference: 
   let titleNumber = ''
 
   const openTitle = async (who: Person) => {
+    // From the dashboard: a window already on this title would keep what it read before (same address, no reload).
+    await who.home()
     await who.page.goto(titleHref)
     await expect(who.page.locator('[data-title-page]')).toBeVisible()
     return who.page.locator('main')

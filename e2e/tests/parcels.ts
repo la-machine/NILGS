@@ -32,6 +32,8 @@ const corrected = {
   type: 'Polygon',
   coordinates: [[[11.5, 3.87], [11.50039, 3.87], [11.50039, 3.8703], [11.5, 3.8703], [11.5, 3.87]]],
 }
+/** A polygon's corners as an officer types them: one per line, the closing point left out. */
+const cornersOf = (polygon: { coordinates: number[][][] }) => polygon.coordinates[0].slice(0, -1).map(([x, y]) => `${x} ${y}`).join('\n')
 /** Self-intersecting: a bow tie. */
 const bowTie = {
   type: 'Polygon',
@@ -81,16 +83,19 @@ export function parcelJourneys(people: () => ParcelPeople): () => string {
     const form = cadastral.page.locator('main')
     await expect(form.getByRole('combobox', { name: /^Office/ })).toHaveValue(OFFICE)
     await form.getByLabel(/^Locality/).fill(`Mvog-Ada, e2e ${RUN}`)
-    await form.getByLabel(/^GeoJSON \(Polygon/).fill(JSON.stringify(bowTie))
-    await expect(form.getByText('Polygon: 1 polygon(s), 4 vertices').first()).toBeVisible()
+    // The corners one per line, as a surveyor has them (the default way in); the browser already sees the crossing.
+    const list = form.getByLabel(/^Corners: longitude then latitude/)
+    await list.fill(cornersOf(bowTie))
+    await expect(form.getByText('Polygon: 1 polygon, 4 vertices').first()).toBeVisible()
+    await expect(form.getByText(/^The boundary crosses itself: the corners do not follow/)).toBeVisible()
     await form.getByRole('button', { name: 'Record the parcel' }).click()
-    // Refused next to the boundary, with the server's reason; nothing created, nothing lost.
+    // Refused next to the boundary, with the server's reason in plain words; nothing created, nothing lost.
     await expect(form.getByText('Invalid geometry.')).toBeVisible()
-    await expect(form.getByText(/Server's explanation:/)).toBeVisible()
-    await expect(form.getByLabel(/^GeoJSON \(Polygon/)).toHaveValue(JSON.stringify(bowTie))
+    await expect(form.getByText(/^The boundary crosses itself: the corners must follow one another/)).toBeVisible()
+    await expect(list).toHaveValue(cornersOf(bowTie))
     expect((await cadastral.api('GET', `/parcels?office=${OFFICE}&q=${RUN}`)).body).toHaveLength(0)
 
-    await form.getByLabel(/^GeoJSON \(Polygon/).fill(JSON.stringify(square))
+    await list.fill(cornersOf(square))
     await form.getByRole('button', { name: 'Record the parcel' }).click()
     const notice = cadastral.page.getByRole('status').filter({ hasText: /Parcel DEMO-PCL-/ })
     await expect(notice).toContainText(new RegExp(`Parcel DEMO-PCL-${OFFICE}-\\d{4}-\\d{6}-[0-9A-Z*] recorded`))
@@ -178,6 +183,8 @@ export function parcelJourneys(people: () => ParcelPeople): () => string {
     const detail = cadastral.page.locator(`[data-reference="${reference}"]`)
     await detail.getByRole('button', { name: 'Correct the geometry' }).click()
     await expect(detail.getByRole('heading', { name: 'Correction mode' })).toBeVisible()
+    // GeoJSON, the other way in: pasted as a file would give it.
+    await detail.getByRole('radio', { name: 'GeoJSON' }).click()
     await detail.getByLabel(/^GeoJSON \(Polygon/).fill(JSON.stringify(corrected))
     await detail.getByLabel(/^Reason for the correction/).fill('East boundary re-surveyed on site')
     await detail.getByRole('button', { name: 'Save the new version' }).click()
@@ -195,8 +202,8 @@ export function parcelJourneys(people: () => ParcelPeople): () => string {
     await page.goto('/#/parcels/new')
     await page.getByLabel(/^Locality/).fill(`Mvog-Ada east, e2e ${RUN}`)
     // Half of it lies over the parcel recorded above (now its version 2).
-    await page.getByLabel(/^GeoJSON \(Polygon/).fill(JSON.stringify({
-      type: 'Polygon', coordinates: [[[11.5002, 3.87], [11.5005, 3.87], [11.5005, 3.8703], [11.5002, 3.8703], [11.5002, 3.87]]],
+    await page.getByLabel(/^Corners: longitude then latitude/).fill(cornersOf({
+      coordinates: [[[11.5002, 3.87], [11.5005, 3.87], [11.5005, 3.8703], [11.5002, 3.8703], [11.5002, 3.87]]],
     }))
     await page.getByRole('button', { name: 'Record the parcel' }).click()
     await expect(page.getByText(/^This version raised \d+ overlap or duplicate alert/)).toBeVisible()
@@ -204,6 +211,13 @@ export function parcelJourneys(people: () => ParcelPeople): () => string {
     expect(second).toMatch(/^DEMO-PCL-/)
 
     const alerts = page.locator('section.card', { has: page.getByRole('heading', { name: 'Overlap alerts' }) })
+    // Beyond five open alerts, the rest are folded (a local database keeps those of earlier runs): unfold them.
+    const unfold = async () => {
+      await expect(alerts.getByText(/open$/).first()).toBeVisible()
+      const more = alerts.locator('summary', { hasText: /^Show \d+ more open alerts?$/ })
+      if (await more.count()) await more.click()
+    }
+    await unfold()
     const withFirst = alerts.locator('li', { has: page.getByRole('link', { name: reference }) })
     await expect(withFirst).toContainText(/Overlap|Duplicate geometry/)
     await expect(withFirst).toContainText(/Intersection \d+\.\d{2} m²/)
@@ -211,6 +225,7 @@ export function parcelJourneys(people: () => ParcelPeople): () => string {
     // The same alert, seen from the first parcel.
     await withFirst.getByRole('link', { name: reference }).click()
     await expect(page.getByRole('heading', { level: 1, name: reference })).toBeVisible()
+    await unfold()
     const line = alerts.locator('li', { has: page.getByRole('link', { name: second }) })
     await expect(line).toBeVisible()
     alertPath = (await line.getByRole('link', { name: 'Review' }).getAttribute('href')) ?? ''

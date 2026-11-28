@@ -5,15 +5,19 @@
 -- from a procedure B case nor from the generic type; checked again when it is signed, under the case's lock; registered
 -- by one conservator as an IMMATRICULATION title naming its case; the case stays APPROVED; the applicant reads the title's
 -- number and nothing else; an objection is no longer received once the title is registered; no other origin can be
--- written.
+-- written. Step 7 (V38, §6): the DEMO notice of registration, issued once by an issuer of the office and printing what the
+-- register says, and the collection, recorded by a counter officer, the holder presenting the identity registered, and
+-- confirmed by a second officer typing the identity presented; the notice's guard refusing alike whoever may not issue
+-- it; a new notice after a revocation; a holder's identity corrected in the register.
 BEGIN;
 SET search_path = snigf, public, tap;
-SELECT plan(77);
+SELECT plan(142);
 
 DO $$ BEGIN PERFORM tap.seed_basic(); END $$;
 -- b1 cadastral officer; c1 intake (completeness); c2 reviewer; c4 decision authority; c5 intake (objections at the
 -- counter, and the second officer on the case's persons); c6 supervisor; k1 and k4 conservators who never handled the case
--- (the two signers); k2 conservator and intake officer, who publishes (a handler); k3 conservator at DEMO2; b3 applicant.
+-- (the two signers); k2 conservator and intake officer, who publishes (a handler); k3 conservator at DEMO2; b3 applicant;
+-- c7 document officer (ADR-039).
 INSERT INTO office (id, code, name_fr, name_en) VALUES
     ('00000000-0000-0000-0000-0000000000a2', 'DEMO2', 'Bureau de démonstration 2', 'Demo office 2');
 INSERT INTO app_user (id, email, display_name, password_hash, account_type) VALUES
@@ -22,6 +26,7 @@ INSERT INTO app_user (id, email, display_name, password_hash, account_type) VALU
     ('00000000-0000-0000-0000-0000000000c4', 'd1@demo.invalid', 'Decision One', 'x', 'STAFF'),
     ('00000000-0000-0000-0000-0000000000c5', 'i2@demo.invalid', 'Counter', 'x', 'STAFF'),
     ('00000000-0000-0000-0000-0000000000c6', 'p1@demo.invalid', 'Supervisor', 'x', 'STAFF'),
+    ('00000000-0000-0000-0000-0000000000c7', 'o1@demo.invalid', 'Documents', 'x', 'STAFF'),
     ('00000000-0000-0000-0000-0000000000f1', 'k1@demo.invalid', 'Conservator One', 'x', 'STAFF'),
     ('00000000-0000-0000-0000-0000000000f2', 'k2@demo.invalid', 'Conservator Publisher', 'x', 'STAFF'),
     ('00000000-0000-0000-0000-0000000000f3', 'k3@demo.invalid', 'Conservator Elsewhere', 'x', 'STAFF'),
@@ -33,6 +38,7 @@ INSERT INTO role_assignment (id, user_id, role, office_id, grant_reason) VALUES
     (gen_random_uuid(), '00000000-0000-0000-0000-0000000000c4', 'DECISION_AUTHORITY', '00000000-0000-0000-0000-0000000000a1', 'seed'),
     (gen_random_uuid(), '00000000-0000-0000-0000-0000000000c5', 'INTAKE_OFFICER', '00000000-0000-0000-0000-0000000000a1', 'seed'),
     (gen_random_uuid(), '00000000-0000-0000-0000-0000000000c6', 'SUPERVISOR', '00000000-0000-0000-0000-0000000000a1', 'seed'),
+    (gen_random_uuid(), '00000000-0000-0000-0000-0000000000c7', 'DOCUMENT_OFFICER', '00000000-0000-0000-0000-0000000000a1', 'seed'),
     (gen_random_uuid(), '00000000-0000-0000-0000-0000000000f1', 'CONSERVATOR', '00000000-0000-0000-0000-0000000000a1', 'seed'),
     (gen_random_uuid(), '00000000-0000-0000-0000-0000000000f2', 'CONSERVATOR', '00000000-0000-0000-0000-0000000000a1', 'seed'),
     (gen_random_uuid(), '00000000-0000-0000-0000-0000000000f2', 'INTAKE_OFFICER', '00000000-0000-0000-0000-0000000000a1', 'seed'),
@@ -422,6 +428,254 @@ SELECT ok(pg_temp.problems('00000000-0000-0000-0000-00000000d004') LIKE '%PARCEL
     'a parcel under an active title takes no second CREATION');
 SELECT ok(audit_subjects('LAND_TITLE', (SELECT id FROM land_title WHERE application_id = '00000000-0000-0000-0000-00000000d001'))
           @> '[{"type": "APPLICATION", "id": "00000000-0000-0000-0000-00000000d001"}]', 'the title''s events belong to the case too');
+
+-- --- The notice of registration and the collection (V38, ADR-042 step 7) ----------------------------------------------
+
+-- A notice as the issuance module writes it, by p_actor; p_title and p_key default to what the register says.
+CREATE FUNCTION pg_temp.notice(p_actor text, p_title text DEFAULT NULL, p_key text DEFAULT NULL, p_to text DEFAULT NULL) RETURNS int
+LANGUAGE sql AS $f$
+    SELECT pg_temp.act(p_actor, format($q$
+        INSERT INTO snigf.issued_document (number, doc_type, template_version, operation_key, subject_type, subject_id, subject_ref,
+                                           office_id, issued_to, issued_at, printed, content_sha256, manifest, signature, key_version)
+        VALUES ('SNIGF-' || upper(substr(md5(random()::text), 1, 26)), 'DEMO_REGISTRATION_NOTICE', 'notice-demo-1', %L, 'APPLICATION',
+                '00000000-0000-0000-0000-00000000d001', %L, '00000000-0000-0000-0000-0000000000a1', %L, clock_timestamp(),
+                jsonb_build_object('reference', %L, 'kind', 'CREATION', 'titleNumber', %L, 'inscriptionNumber', '1'),
+                sha256('notice'::bytea), '\x01', 'snigf:v1:AAAA', 1) $q$,
+        coalesce(p_key, 'REGISTRATION_NOTICE:' || pg_temp.c('second')),
+        (SELECT reference FROM snigf.application WHERE id = '00000000-0000-0000-0000-00000000d001'),
+        coalesce(p_to, '00000000-0000-0000-0000-0000000000b3'),
+        (SELECT reference FROM snigf.application WHERE id = '00000000-0000-0000-0000-00000000d001'),
+        coalesce(p_title, (SELECT number FROM snigf.land_title WHERE application_id = '00000000-0000-0000-0000-00000000d001'))))
+$f$;
+-- A collection recorded by p_actor for the case's holder (or p_holder), as the procedure module calls it.
+CREATE FUNCTION pg_temp.deliver(p_actor text, p_kind text, p_number text, p_name text DEFAULT NULL, p_authority text DEFAULT NULL,
+                                p_on date DEFAULT current_date, p_holder text DEFAULT NULL) RETURNS text
+LANGUAGE sql AS $f$
+    SELECT pg_temp.val(p_actor, format($q$ SELECT snigf.procedure_delivery_record('00000000-0000-0000-0000-00000000d001', %L, %L, %L, %L,
+        'NATIONAL_ID', %L, %L)::text $q$, p_on, p_kind,
+        coalesce(p_holder, (SELECT h.party_id::text FROM snigf.inscription_current_holders(pg_temp.c('second')::uuid) h LIMIT 1)),
+        p_name, p_number, p_authority))
+$f$;
+CREATE FUNCTION pg_temp.holder_number() RETURNS text
+LANGUAGE sql AS $f$
+    SELECT p.identity_number FROM snigf.inscription_current_holders(pg_temp.c('second')::uuid) h
+      JOIN snigf.register_party p ON p.id = h.party_id LIMIT 1
+$f$;
+-- The second officer's word on the recorded handover, as the procedure module calls it.
+CREATE FUNCTION pg_temp.confirm(p_actor text, p_number text) RETURNS text
+LANGUAGE sql AS $f$
+    SELECT pg_temp.val(p_actor, format($q$ SELECT snigf.procedure_delivery_confirm('00000000-0000-0000-0000-00000000d001', %L)::text $q$,
+        p_number))
+$f$;
+CREATE FUNCTION pg_temp.reject(p_actor text, p_reason text) RETURNS text
+LANGUAGE sql AS $f$
+    SELECT pg_temp.val(p_actor, format($q$ SELECT snigf.procedure_delivery_reject('00000000-0000-0000-0000-00000000d001', %L)::text $q$,
+        p_reason))
+$f$;
+CREATE FUNCTION pg_temp.collection(p_actor text) RETURNS text
+LANGUAGE sql AS $f$
+    SELECT pg_temp.val(p_actor, $q$ SELECT concat_ws(':', coalesce(delivery_status, '-'), coalesce(recipient_kind, '-'),
+        coalesce(delivery_recorded_by_name, '-'), coalesce(delivery_confirmed_by_name, '-'), rejected_records,
+        coalesce(delivery_problem, '-'), coalesce(confirm_problem, '-'), coalesce(reject_problem, '-'))
+        FROM snigf.procedure_case_collection('00000000-0000-0000-0000-00000000d001') $q$)
+$f$;
+
+SELECT is(pg_temp.val('00000000-0000-0000-0000-0000000000f4', $q$ SELECT title_number || ':' || kind || ':' || inscription_number || ':'
+    || jsonb_array_length(holders) FROM snigf.registration_notice_facts('00000000-0000-0000-0000-00000000d001') $q$),
+    (SELECT number FROM land_title WHERE application_id = '00000000-0000-0000-0000-00000000d001') || ':CREATION:1:1',
+    'the conservator who registered it reads what the notice prints');
+SELECT ok(pg_temp.val('00000000-0000-0000-0000-0000000000f4', $q$ SELECT holders::text FROM snigf.registration_notice_facts(
+    '00000000-0000-0000-0000-00000000d001') $q$) NOT LIKE '%DEMO-ID%', '... never an identity number');
+SELECT is(pg_temp.val('00000000-0000-0000-0000-0000000000b3', $q$ SELECT count(*)::text FROM snigf.registration_notice_facts(
+    '00000000-0000-0000-0000-00000000d001') $q$), '0', 'the applicant issues nothing');
+SELECT is(pg_temp.val('00000000-0000-0000-0000-0000000000f3', $q$ SELECT count(*)::text FROM snigf.registration_notice_facts(
+    '00000000-0000-0000-0000-00000000d001') $q$), '0', '... nor a conservator of another office');
+SELECT is(pg_temp.val('00000000-0000-0000-0000-0000000000c5', $q$ SELECT coalesce(notice_number, '-') || ':' || may_issue_notice || ':'
+    || delivery_required || ':' || delivery_problem FROM snigf.procedure_case_collection('00000000-0000-0000-0000-00000000d001') $q$),
+    '-:true:true:NOTICE_NOT_ISSUED', 'before the notice: the counter officer may ask for it, and cannot hand anything over');
+SELECT throws_ok($$ SELECT pg_temp.deliver('00000000-0000-0000-0000-0000000000c5', 'HOLDER', pg_temp.holder_number()) $$,
+    'PC001', 'NOTICE_NOT_ISSUED', 'no collection before the notice');
+
+SELECT throws_ok($$ SELECT pg_temp.notice('00000000-0000-0000-0000-0000000000b3') $$,
+    '42501', NULL, 'the applicant never issues their own notice');
+SELECT throws_ok($$ SELECT pg_temp.notice('00000000-0000-0000-0000-0000000000f3') $$,
+    '42501', NULL, '... nor a conservator of another office');
+SELECT throws_ok($$ SELECT pg_temp.notice('00000000-0000-0000-0000-0000000000f4', 'DEMO-TF-DEMO1-999999-Z') $$,
+    '23514', NULL, 'a notice prints the title the register holds');
+SELECT throws_ok($$ SELECT pg_temp.notice('00000000-0000-0000-0000-0000000000f4', NULL, 'REGISTRATION_NOTICE:' || gen_random_uuid()) $$,
+    '23514', NULL, '... and names its registered inscription');
+SELECT throws_ok($$ SELECT pg_temp.notice('00000000-0000-0000-0000-0000000000f4', NULL, NULL, '00000000-0000-0000-0000-0000000000f4') $$,
+    '23514', NULL, '... for the case''s applicant only');
+SELECT throws_ok($$ SELECT pg_temp.notice('00000000-0000-0000-0000-0000000000f4', NULL, 'SUBMISSION_ACK:' || gen_random_uuid()) $$,
+    '23514', NULL, '... never under another operation');
+SELECT lives_ok($$ SELECT pg_temp.notice('00000000-0000-0000-0000-0000000000f4') $$, 'the conservator who registered it issues the notice');
+SELECT is(pg_temp.val('00000000-0000-0000-0000-0000000000f4', $q$ SELECT count(*)::text FROM snigf.issued_document
+    WHERE subject_id = '00000000-0000-0000-0000-00000000d001' AND doc_type = 'DEMO_REGISTRATION_NOTICE' $q$), '1',
+    '... and reads it back, without reading the office''s applications');
+SELECT throws_ok($$ SELECT pg_temp.notice('00000000-0000-0000-0000-0000000000c5') $$,
+    '23514', 'a case has one valid notice of registration', 'one valid notice per case');
+SELECT throws_ok($$ SELECT pg_temp.notice('00000000-0000-0000-0000-0000000000b1') $$,
+    '42501', 'no notice of registration to issue', 'whoever may not issue it learns nothing from the guard');
+SELECT ok(NOT (SELECT prosecdef FROM pg_proc WHERE oid = 'snigf.issued_document_notice_guard'::regproc)
+          AND (SELECT prosecdef FROM pg_proc WHERE oid = 'snigf.registration_notice_expected'::regproc),
+    'the guard runs as its caller, under row-level security; only the facts it compares are read beyond it');
+SELECT is(pg_temp.val('00000000-0000-0000-0000-0000000000f4', $q$ SELECT count(*)::text FROM snigf.registration_notice_expected(
+    '00000000-0000-0000-0000-00000000d001') $q$)
+    || pg_temp.val('00000000-0000-0000-0000-0000000000b1', $q$ SELECT count(*)::text FROM snigf.registration_notice_expected(
+    '00000000-0000-0000-0000-00000000d001') $q$)
+    || pg_temp.val('00000000-0000-0000-0000-0000000000b3', $q$ SELECT count(*)::text FROM snigf.registration_notice_expected(
+    '00000000-0000-0000-0000-00000000d001') $q$)
+    || pg_temp.val('00000000-0000-0000-0000-0000000000c7', $q$ SELECT count(*)::text FROM snigf.registration_notice_expected(
+    '00000000-0000-0000-0000-00000000d004') $q$), '1000',
+    'the expected facts: for the issuers; not for another reader, the applicant, nor a document officer without a notice');
+SELECT is(pg_temp.val('00000000-0000-0000-0000-0000000000b3', $q$ SELECT (notice_number ~ '^SNIGF-') || ':' || coalesce(collected_on::text, '-')
+    FROM snigf.application_registration('00000000-0000-0000-0000-00000000d001') $q$), 'true:-', 'the applicant reads the notice''s number');
+SELECT is(pg_temp.val('00000000-0000-0000-0000-0000000000c5', $q$ SELECT notice_status || ':' || may_issue_notice || ':'
+    || coalesce(delivery_problem, '-') FROM snigf.procedure_case_collection('00000000-0000-0000-0000-00000000d001') $q$),
+    'VALID:false:-', 'with the notice, the counter officer may record the collection');
+SELECT is(pg_temp.val('00000000-0000-0000-0000-0000000000c5', $q$ SELECT (holders -> 0 ->> 'identityKind') || ':' || (holders::text LIKE '%DEMO-ID%')
+    FROM snigf.procedure_case_collection('00000000-0000-0000-0000-00000000d001') $q$), 'NATIONAL_ID:false',
+    '... the holders named with the kind of identity, never its number');
+
+-- Revoked by the document officer: nothing is handed over, the applicant sees no notice, and a new one may be issued,
+-- naming the one it follows.
+SELECT is(pg_temp.act('00000000-0000-0000-0000-0000000000c7', $q$ UPDATE snigf.issued_document SET status = 'REVOKED',
+    status_reason = 'Printed before a correction (synthetic)', status_changed_by = '00000000-0000-0000-0000-0000000000c7',
+    status_changed_at = clock_timestamp() WHERE subject_id = '00000000-0000-0000-0000-00000000d001'
+    AND doc_type = 'DEMO_REGISTRATION_NOTICE' $q$), 1, 'the document officer revokes the notice');
+SELECT is(pg_temp.val('00000000-0000-0000-0000-0000000000b3', $q$ SELECT coalesce(notice_number, '-')
+    FROM snigf.application_registration('00000000-0000-0000-0000-00000000d001') $q$), '-', 'the applicant no longer reads a revoked notice');
+SELECT is(pg_temp.val('00000000-0000-0000-0000-0000000000c5', $q$ SELECT notice_status || ':' || may_issue_notice || ':' || delivery_problem
+    FROM snigf.procedure_case_collection('00000000-0000-0000-0000-00000000d001') $q$), 'REVOKED:true:NOTICE_NOT_ISSUED',
+    'the office sees it revoked, and may ask for a new one');
+SELECT throws_ok($$ SELECT pg_temp.deliver('00000000-0000-0000-0000-0000000000c5', 'HOLDER', pg_temp.holder_number()) $$,
+    'PC001', 'NOTICE_NOT_ISSUED', 'a revoked notice is never handed over');
+SELECT throws_ok($$ SELECT pg_temp.notice('00000000-0000-0000-0000-0000000000c5') $$,
+    '23505', NULL, 'the first operation is never used again');
+SELECT throws_ok($$ SELECT pg_temp.notice('00000000-0000-0000-0000-0000000000c5', NULL,
+    'REGISTRATION_NOTICE:' || pg_temp.c('second') || ':AFTER:' || gen_random_uuid()) $$,
+    '23514', NULL, 'a new notice names the revoked one it follows');
+SELECT lives_ok($$ SELECT pg_temp.notice('00000000-0000-0000-0000-0000000000c5', NULL,
+    'REGISTRATION_NOTICE:' || pg_temp.c('second') || ':AFTER:' || (SELECT id FROM snigf.issued_document
+        WHERE subject_id = '00000000-0000-0000-0000-00000000d001' AND status = 'REVOKED')) $$,
+    'after the revocation, a counter officer issues a new notice');
+SELECT throws_ok($$ SELECT pg_temp.notice('00000000-0000-0000-0000-0000000000f4', NULL,
+    'REGISTRATION_NOTICE:' || pg_temp.c('second') || ':AFTER:' || (SELECT id FROM snigf.issued_document
+        WHERE subject_id = '00000000-0000-0000-0000-00000000d001' AND status = 'REVOKED')) $$,
+    '23514', 'a case has one valid notice of registration', '... once');
+SELECT is(pg_temp.val('00000000-0000-0000-0000-0000000000b3', $q$ SELECT (notice_number = (SELECT number FROM snigf.issued_document
+    WHERE subject_id = '00000000-0000-0000-0000-00000000d001' AND status = 'VALID'))::text
+    FROM snigf.application_registration('00000000-0000-0000-0000-00000000d001') $q$), 'true', 'the applicant reads the new notice');
+
+-- A holder's identity document was renewed: the register corrects it (a CORRECTION of the case's inscription, signed by
+-- two conservators in the real flow, written directly here); the notice and the collection read the corrected holder.
+DO $$
+BEGIN
+    SET LOCAL session_replication_role = replica;
+    INSERT INTO register_party (id, office_id, kind, full_name, identity_kind, identity_number, created_by)
+    SELECT '00000000-0000-0000-0000-00000000e001', p.office_id, p.kind, p.full_name, 'NATIONAL_ID', 'DEMO-ID-RENEWED-0001',
+           '00000000-0000-0000-0000-0000000000f1'
+      FROM inscription_holder h JOIN register_party p ON p.id = h.party_id WHERE h.inscription_id = pg_temp.c('second')::uuid LIMIT 1;
+    INSERT INTO inscription (id, title_id, office_id, number, kind, status, expected_version, authority_type, authority_reference,
+                             reason, evidence_references, target_inscription_id, proposed_by, registered_by, registered_at, hash)
+    SELECT '00000000-0000-0000-0000-00000000e002', i.title_id, i.office_id, 90, 'CORRECTION', 'REGISTERED', 1, 'SYNTHETIC_DEMO',
+           'DEMO-CORR-0001', 'The holder''s identity document was renewed', '{DEMO-RENEWED-ID}', i.id,
+           '00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000f4', clock_timestamp(), sha256('correction'::bytea)
+      FROM inscription i WHERE i.id = pg_temp.c('second')::uuid;
+    INSERT INTO inscription_holder (inscription_id, party_id, interest, share_num, share_den)
+    SELECT '00000000-0000-0000-0000-00000000e002', '00000000-0000-0000-0000-00000000e001', h.interest, h.share_num, h.share_den
+      FROM inscription_holder h WHERE h.inscription_id = pg_temp.c('second')::uuid;
+    SET LOCAL session_replication_role = origin;
+END $$;
+SELECT is(pg_temp.val('00000000-0000-0000-0000-0000000000c5', $q$ SELECT holders -> 0 ->> 'party'
+    FROM snigf.procedure_case_collection('00000000-0000-0000-0000-00000000d001') $q$), '00000000-0000-0000-0000-00000000e001',
+    'the collection names the corrected holder');
+SELECT throws_ok($$ SELECT pg_temp.deliver('00000000-0000-0000-0000-0000000000c5', 'HOLDER', pg_temp.holder_number(), NULL, NULL,
+    current_date, (SELECT h.party_id::text FROM snigf.inscription_holder h WHERE h.inscription_id = pg_temp.c('second')::uuid LIMIT 1)) $$,
+    'PC001', 'RECIPIENT_NOT_HOLDER', 'the holder as first registered is no longer handed anything');
+SELECT throws_ok($$ SELECT pg_temp.deliver('00000000-0000-0000-0000-0000000000c5', 'HOLDER', (SELECT p.identity_number
+    FROM snigf.inscription_holder h JOIN snigf.register_party p ON p.id = h.party_id WHERE h.inscription_id = pg_temp.c('second')::uuid LIMIT 1)) $$,
+    'PC001', 'RECIPIENT_IDENTITY_MISMATCH', '... nor on the outdated identity');
+
+SELECT throws_ok($$ SELECT pg_temp.deliver('00000000-0000-0000-0000-0000000000b1', 'HOLDER', pg_temp.holder_number()) $$,
+    'PC001', 'DELIVERY_NOT_PERMITTED', 'a reader without procedure.delivery.record records no collection');
+SELECT throws_ok($$ SELECT pg_temp.deliver('00000000-0000-0000-0000-0000000000b3', 'HOLDER', pg_temp.holder_number()) $$,
+    'PC001', 'CASE_NOT_FOUND', '... nor the applicant');
+SELECT throws_ok($$ SELECT pg_temp.deliver('00000000-0000-0000-0000-0000000000c5', 'HOLDER', pg_temp.holder_number(), NULL, NULL,
+    current_date + 1) $$, 'PC001', 'DELIVERY_DATE_INVALID', 'never in the future');
+SELECT throws_ok($$ SELECT pg_temp.deliver('00000000-0000-0000-0000-0000000000c5', 'HOLDER', pg_temp.holder_number(), NULL, NULL,
+    current_date - 400) $$, 'PC001', 'DELIVERY_DATE_INVALID', '... nor before the registration');
+SELECT throws_ok($$ SELECT pg_temp.deliver('00000000-0000-0000-0000-0000000000c5', 'HOLDER', 'DEMO-ID-SOMEONE-ELSE') $$,
+    'PC001', 'RECIPIENT_IDENTITY_MISMATCH', 'a holder presents the identity the register holds');
+SELECT throws_ok($$ SELECT pg_temp.deliver('00000000-0000-0000-0000-0000000000c5', 'HOLDER', pg_temp.holder_number(), NULL, NULL,
+    current_date, gen_random_uuid()::text) $$, 'PC001', 'RECIPIENT_NOT_HOLDER', 'only for a holder of the registered inscription');
+SELECT throws_ok($$ SELECT pg_temp.deliver('00000000-0000-0000-0000-0000000000c5', 'HOLDER', pg_temp.holder_number(), NULL,
+    'DEMO-POA-0001') $$, 'PC001', 'AUTHORITY_NOT_EXPECTED', 'a holder in person brings no authority document');
+SELECT throws_ok($$ SELECT pg_temp.deliver('00000000-0000-0000-0000-0000000000c5', 'REPRESENTATIVE', 'DEMO-ID-REP-0009', 'DEMO Representative') $$,
+    'PC001', 'AUTHORITY_REQUIRED', 'a representative names their authority document');
+SELECT throws_ok($$ SELECT pg_temp.deliver('00000000-0000-0000-0000-0000000000c5', 'REPRESENTATIVE', pg_temp.holder_number(),
+    'DEMO Representative', 'DEMO-POA-0001') $$, 'PC001', 'REPRESENTATIVE_IS_HOLDER', '... and is someone other than the holder');
+SELECT throws_ok($$ SELECT pg_temp.deliver('00000000-0000-0000-0000-0000000000c5', 'NEIGHBOUR', pg_temp.holder_number()) $$,
+    'PC001', 'RECIPIENT_KIND_INVALID', 'a holder or a representative, nothing else');
+SELECT throws_ok($$ SELECT pg_temp.confirm('00000000-0000-0000-0000-0000000000c1', pg_temp.holder_number()) $$,
+    'PC001', 'DELIVERY_NOT_RECORDED', 'nothing to confirm before a record');
+SELECT lives_ok($$ SELECT pg_temp.deliver('00000000-0000-0000-0000-0000000000c5', 'HOLDER', ' ' || lower(pg_temp.holder_number()) || ' ') $$,
+    'the holder collects in person, their identity matched whatever its case and spaces');
+
+-- A second officer, never the recorder, confirms by typing the identity presented; or either rejects a wrong record.
+SELECT throws_ok($$ SELECT pg_temp.deliver('00000000-0000-0000-0000-0000000000c1', 'HOLDER', pg_temp.holder_number()) $$,
+    'PC001', 'AWAITING_CONFIRMATION', 'one record at a time');
+SELECT is(pg_temp.val('00000000-0000-0000-0000-0000000000b3', $q$ SELECT coalesce(collected_on::text, '-') FROM snigf.application_registration(
+    '00000000-0000-0000-0000-00000000d001') $q$), '-', 'recorded is not yet collected');
+SELECT is(pg_temp.collection('00000000-0000-0000-0000-0000000000c5'),
+    'PENDING:HOLDER:Counter:-:0:AWAITING_CONFIRMATION:CONFIRMER_IS_RECORDER:-',
+    'the recorder sees it awaiting another officer, and may only reject it');
+SELECT throws_ok($$ SELECT pg_temp.confirm('00000000-0000-0000-0000-0000000000c5', pg_temp.holder_number()) $$,
+    'PC001', 'CONFIRMER_IS_RECORDER', 'the recorder never confirms');
+SELECT throws_ok($$ SELECT pg_temp.confirm('00000000-0000-0000-0000-0000000000b1', pg_temp.holder_number()) $$,
+    'PC001', 'DELIVERY_NOT_PERMITTED', '... nor a reader without procedure.delivery.record');
+SELECT throws_ok($$ SELECT pg_temp.confirm('00000000-0000-0000-0000-0000000000b3', pg_temp.holder_number()) $$,
+    'PC001', 'CASE_NOT_FOUND', '... nor the applicant');
+SELECT throws_ok($$ SELECT pg_temp.confirm('00000000-0000-0000-0000-0000000000c1', 'DEMO-ID-SOMEONE-ELSE') $$,
+    'PC001', 'CONFIRMATION_MISMATCH', 'the second officer types the identity they see: it must be the one recorded');
+SELECT throws_ok($$ SELECT pg_temp.reject('00000000-0000-0000-0000-0000000000c1', 'Wrong') $$,
+    'PC001', 'REASON_REQUIRED', 'a rejection gives its reason');
+SELECT lives_ok($$ SELECT pg_temp.reject('00000000-0000-0000-0000-0000000000c1', 'Recorded for the wrong recipient (synthetic)') $$,
+    'the second officer rejects the record');
+SELECT is(pg_temp.collection('00000000-0000-0000-0000-0000000000c5'), '-:-:-:-:1:-:DELIVERY_NOT_RECORDED:DELIVERY_NOT_RECORDED',
+    'rejected, it no longer stands: the collection is recorded again');
+SELECT lives_ok($$ SELECT pg_temp.deliver('00000000-0000-0000-0000-0000000000c5', 'REPRESENTATIVE', 'DEMO-ID-PROXY-0001',
+    'DEMO Proxy Ndi', 'DEMO-POA-0001') $$, 'a representative collects with their own identity and authority document');
+SELECT lives_ok($$ SELECT pg_temp.confirm('00000000-0000-0000-0000-0000000000c1', ' demo-id-proxy-0001 ') $$,
+    'another officer confirms, typing the identity presented');
+SELECT is(pg_temp.val('00000000-0000-0000-0000-0000000000b3', $q$ SELECT collected_on::text FROM snigf.application_registration(
+    '00000000-0000-0000-0000-00000000d001') $q$), current_date::text, 'the applicant reads the day it was collected');
+SELECT is(pg_temp.collection('00000000-0000-0000-0000-0000000000c5'),
+    'CONFIRMED:REPRESENTATIVE:Counter:Intake:1:ALREADY_COLLECTED:ALREADY_COLLECTED:ALREADY_COLLECTED',
+    'the office reads the collection, who recorded and who confirmed it');
+SELECT throws_ok($$ SELECT pg_temp.deliver('00000000-0000-0000-0000-0000000000c1', 'HOLDER', pg_temp.holder_number()) $$,
+    'PC001', 'ALREADY_COLLECTED', 'once per case');
+SELECT throws_ok($$ SELECT pg_temp.reject('00000000-0000-0000-0000-0000000000c5', 'Trying to undo a confirmed collection') $$,
+    'PC001', 'ALREADY_COLLECTED', 'a confirmed collection is final');
+SELECT throws_ok($$ UPDATE procedure_delivery SET delivered_on = delivered_on - 1 $$, NULL, NULL, 'a record is never changed');
+SELECT throws_ok($$ UPDATE procedure_delivery_review SET decision = 'REJECTED', reason = 'Changed afterwards' $$, NULL, NULL,
+    '... nor its review');
+SELECT ok(audit_subjects('PROCEDURE_DELIVERY', (SELECT delivery_id FROM procedure_delivery_review
+                                                 WHERE application_id = '00000000-0000-0000-0000-00000000d001' AND decision = 'CONFIRMED'))
+          @> jsonb_build_array(jsonb_build_object('type', 'APPLICATION', 'id', '00000000-0000-0000-0000-00000000d001'))
+          AND jsonb_array_length(audit_subjects('PROCEDURE_DELIVERY', (SELECT delivery_id FROM procedure_delivery_review
+                                                 WHERE application_id = '00000000-0000-0000-0000-00000000d001' AND decision = 'CONFIRMED'))) = 2,
+    'the collection belongs to the case and to its title');
+SELECT ok(NOT has_table_privilege('snigf_app', 'snigf.procedure_delivery', 'INSERT')
+          AND NOT has_table_privilege('snigf_app', 'snigf.procedure_delivery_review', 'INSERT')
+          AND has_function_privilege('snigf_app', 'snigf.procedure_delivery_record(uuid, date, text, uuid, text, text, text, text)', 'EXECUTE')
+          AND has_function_privilege('snigf_app', 'snigf.procedure_delivery_confirm(uuid, text)', 'EXECUTE')
+          AND has_function_privilege('snigf_app', 'snigf.procedure_delivery_reject(uuid, text)', 'EXECUTE')
+          AND NOT has_function_privilege('snigf_app', 'snigf.procedure_delivery_problem(uuid, uuid)', 'EXECUTE')
+          AND NOT has_function_privilege('snigf_app', 'snigf.procedure_delivery_review_problem(uuid, uuid, text)', 'EXECUTE')
+          AND NOT has_function_privilege('snigf_app', 'snigf.inscription_current_holders(uuid)', 'EXECUTE')
+          AND NOT has_function_privilege('snigf_app', 'snigf.case_registered_inscription(uuid)', 'EXECUTE'),
+    'a collection is written and reviewed through its functions only');
 
 -- --- No other origin can be written --------------------------------------------------------------------------------------
 

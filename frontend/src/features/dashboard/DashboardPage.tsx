@@ -9,10 +9,11 @@ import type { ReactNode } from 'react'
 import { formatArea, KINDS } from '../maps'
 import type { Background, BackgroundKind } from '../maps'
 import type { ParcelSummary } from '../parcels'
+import { RECORDING } from '../procedures'
 import { fill } from '../../shared/i18n'
 import type { Texts } from '../../shared/i18n'
 import { href } from '../../shared/router/router'
-import { accessTo, can, canOwn, canSomewhere, homeOffices, reach } from '../../shared/session/access'
+import { accessTo, can, canAssigned, canOwn, canSomewhere, homeOffices, reach } from '../../shared/session/access'
 import type { PageContext } from '../../shared/session/types'
 import { Card, PageHeader } from '../../shared/ui/Card'
 import { Badge, EmptyState, Skeleton } from '../../shared/ui/Feedback'
@@ -80,12 +81,25 @@ export function DashboardPage({ ctx }: { ctx: PageContext }) {
     .map((g) => (g.officeCode ? `${roleName(g.role)} · ${g.officeCode}` : roleName(g.role)))
 
   const actions: { href: string; icon: IconName; title: string; text: string }[] = []
+  // An officer's work comes first: the queues they act on. Applying for oneself comes after, for staff.
+  const work: typeof actions = []
+  if (session.accountType === 'STAFF') {
+    if (canSomewhere(session, 'application.read')) work.push({ href: href(['cases']), icon: 'file', title: texts.nav.cases, text: d.actionCases })
+    if (canAssigned(session, 'application.read')) work.push({ href: href(['reviews']), icon: 'shield', title: texts.nav.reviews, text: d.actionReviews })
+    if (RECORDING.some((p) => canSomewhere(session, p))) {
+      work.push({ href: href(['procedures']), icon: 'checkCircle', title: texts.nav.procedures, text: d.actionProcedures })
+    }
+    if (canSomewhere(session, 'register.read')) work.push({ href: href(['register']), icon: 'signature', title: texts.nav.register, text: d.actionRegister })
+  }
+  actions.push(...work)
+  const applying: typeof actions = []
   if (canOwn(session, 'application.create')) {
-    actions.push({ href: href(['applications', 'new']), icon: 'plus', title: texts.applications.newTitle, text: d.actionApply })
+    applying.push({ href: href(['applications', 'new']), icon: 'plus', title: texts.applications.newTitle, text: d.actionApply })
   }
   if (canOwn(session, 'application.read')) {
-    actions.push({ href: href(['applications']), icon: 'file', title: texts.nav.applications, text: d.actionApplications })
+    applying.push({ href: href(['applications']), icon: 'file', title: texts.nav.applications, text: d.actionApplications })
   }
+  if (session.accountType !== 'STAFF') actions.push(...applying)
   if (session.accountType === 'PROFESSIONAL') {
     actions.push({ href: href(['professional']), icon: 'userCheck', title: texts.nav.professional, text: d.actionProfessional })
   }
@@ -99,6 +113,7 @@ export function DashboardPage({ ctx }: { ctx: PageContext }) {
   }
   if (can(session, 'admin.account.list')) actions.push({ href: href(['accounts']), icon: 'users', title: texts.nav.accounts, text: d.actionAccounts })
   if (accessTo(session, 'audit.chain.verify')) actions.push({ href: href(['audit']), icon: 'shield', title: texts.verify, text: d.actionVerify })
+  if (session.accountType === 'STAFF') actions.push(...applying)
   actions.push({ href: href(['account']), icon: 'key', title: texts.nav.account, text: d.actionAccount })
 
   return (

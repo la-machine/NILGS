@@ -10,7 +10,7 @@ import type { Application } from './api'
 import { InfoRequestPanel } from './InfoRequestPanel'
 
 const application: Application = {
-  id: 'a1', reference: 'DEMO-APP-2026-000001-X', state: 'INFO_REQUESTED', parcelReference: 'DEMO-PCL-YDE1-2026-000001-7',
+  id: 'a1', reference: 'DEMO-APP-2026-000001-X', state: 'INFO_REQUESTED', parcelReference: 'DEMO-PCL-YDE1-2026-000001-J',
   officeCode: 'YDE1', data: {}, createdAt: '2026-10-24T08:00:00Z', updatedAt: '2026-10-24T10:00:00Z', submittedAt: '2026-10-24T09:00:00Z',
   version: 4, since: '2026-10-24T10:00:00Z', waitingOn: 'APPLICANT', history: [], decision: null,
   pendingRequest: { categories: ['DEMO_PROOF_OF_RIGHT'], message: 'The deed is missing from the file', since: '2026-10-24T10:00:00Z' },

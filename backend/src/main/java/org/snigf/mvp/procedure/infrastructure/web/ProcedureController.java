@@ -129,7 +129,24 @@ class ProcedureController {
     record ProcedureResponse(UUID id, String reference, String state, String typeCode, String officeCode, String procedure,
                              List<StageResponse> stages, List<String> gate, List<NoticeResponse> notices, List<ObjectionResponse> objections,
                              boolean mayRecordObjection, long version, int round, List<ReconsiderationResponse> reconsiderations,
-                             String reconsiderProblem, Procedure.CaseDeposit caseDeposit) {
+                             String reconsiderProblem, Procedure.CaseDeposit caseDeposit, Procedure.Collection collection) {
+    }
+
+    /**
+     * The collection the counter officer records (ADR-042 step 7): the date, the holder collected for, HOLDER or
+     * REPRESENTATIVE, the representative's name and authority document's reference, the identity presented.
+     */
+    record DeliveryBody(java.time.LocalDate deliveredOn, @Size(max = 20) String recipientKind, UUID holder,
+                        @Size(max = 200) String recipientName, @Size(max = 40) String identityKind, @Size(max = 64) String identityNumber,
+                        @Size(max = 200) String authorityReference) {
+    }
+
+    /** The second officer's confirmation: the number of the identity they see presented, typed unaided. */
+    record DeliveryConfirmationBody(@Size(max = 64) String identityNumber) {
+    }
+
+    /** A rejection of the handover record: why. */
+    record DeliveryRejectionBody(@Size(max = 500) String reason) {
     }
 
     /** A supervisor's reconsideration: the case's version as seen, any stage added to those the objections named, why. */
@@ -154,10 +171,40 @@ class ProcedureController {
     record ObjectionWrittenResponse(UUID objection, ProcedureResponse procedure) {
     }
 
+    /**
+     * The procedure view, for whoever reads the case, and for a conservator of its office who verifies procedure B's title
+     * and duty receipt ({@code procedure.stage.title}) without reading the office's applications; the database narrows it
+     * again to the cases they may read ({@code procedure_readable}, V32).
+     */
     @GetMapping("/{id}")
-    @PreAuthorize(READ)
+    @PreAuthorize(READ + " or @access.canAt(authentication, 'procedure.stage.title', @caseOffices.of(#id))")
     ProcedureResponse view(@AuthenticationPrincipal AuthenticatedUser staff, @PathVariable UUID id) {
         return response(procedures.view(staff, id), staff);
+    }
+
+    /** Records the physical collection of the case's DEMO notice of registration, once (ADR-042 step 7). */
+    @PostMapping(path = "/{id}/delivery", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("@access.canAt(authentication, 'procedure.delivery.record', @caseOffices.of(#id))")
+    ProcedureResponse recordDelivery(@AuthenticationPrincipal AuthenticatedUser officer, @PathVariable UUID id,
+                                     @Valid @RequestBody DeliveryBody body) {
+        return response(procedures.recordDelivery(officer, id, new Procedure.NewDelivery(body.deliveredOn(), body.recipientKind(),
+                body.holder(), body.recipientName(), body.identityKind(), body.identityNumber(), body.authorityReference())), officer);
+    }
+
+    /** A second counter officer confirms the recorded collection, never its recorder (ADR-042 step 7). */
+    @PostMapping(path = "/{id}/delivery/confirmation", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("@access.canAt(authentication, 'procedure.delivery.record', @caseOffices.of(#id))")
+    ProcedureResponse confirmDelivery(@AuthenticationPrincipal AuthenticatedUser officer, @PathVariable UUID id,
+                                      @Valid @RequestBody DeliveryConfirmationBody body) {
+        return response(procedures.confirmDelivery(officer, id, body.identityNumber()), officer);
+    }
+
+    /** A counter officer rejects a wrong collection record, with a reason; it is recorded again (ADR-042 step 7). */
+    @PostMapping(path = "/{id}/delivery/rejection", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("@access.canAt(authentication, 'procedure.delivery.record', @caseOffices.of(#id))")
+    ProcedureResponse rejectDelivery(@AuthenticationPrincipal AuthenticatedUser officer, @PathVariable UUID id,
+                                     @Valid @RequestBody DeliveryRejectionBody body) {
+        return response(procedures.rejectDelivery(officer, id, body.reason()), officer);
     }
 
     // A record and up to five files ({@code files}), in one request; the record as a JSON part named {@code record}.
@@ -375,6 +422,6 @@ class ProcedureController {
                 r.openedById().equals(viewer.userId()), r.openedAt(), r.roundOutcome())).toList();
         return new ProcedureResponse(h.id(), h.reference(), h.state(), h.typeCode(), h.officeCode(), view.procedure(), stages, view.gate(),
                 notices, objections, view.mayRecordObjection(), h.version(), h.round(), reconsiderations, view.reconsiderProblem(),
-                view.caseDeposit());
+                view.caseDeposit(), view.collection());
     }
 }

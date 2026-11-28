@@ -4,7 +4,7 @@
 
 | Status | Date | Deciders |
 | --- | --- | --- |
-| **Accepted, revision 3.** D22 to D25 answered by the project owner on 11 Nov 2026; P1 to P3 confirmed and P4 amended the same day, with three clarifications (D26 to D28); the step-2 deviation (procedure A as a new type) and D29 (four distinct acts) confirmed with step 3. Steps 2 and 3 of 10 built (11 Nov 2026); step 3 verified and step 4 built, and D30 to D34 decided by the owner (13 Nov 2026); step 5 built (14 Nov 2026); step 6 designed and D45 to D47 decided (16 Nov 2026). | 2026-11-11 | Project owner, Pythagore (FLYT) |
+| **Accepted, revision 3.** D22 to D25 answered by the project owner on 11 Nov 2026; P1 to P3 confirmed and P4 amended the same day, with three clarifications (D26 to D28); the step-2 deviation (procedure A as a new type) and D29 (four distinct acts) confirmed with step 3. Steps 2 and 3 of 10 built (11 Nov 2026); step 3 verified and step 4 built, and D30 to D34 decided by the owner (13 Nov 2026); step 5 built (14 Nov 2026); step 6 designed and D45 to D47 decided (16 Nov 2026). Step 6 built (16 Nov 2026); step 7 built (21 Nov 2026, V38), reviewed by the owner and amended the same day (a second officer confirms each collection, a narrower notice check, a new notice after a revocation); step 8 built (21 Nov 2026). | 2026-11-11 | Project owner, Pythagore (FLYT) |
 
 ## Context
 
@@ -812,6 +812,131 @@ application at start; shortened. A subquery alias in `application_title_resolve(
 - Vitest: the transfer declaration, the transfer in "Approved, to register", the duty receipt's form, the applicant's
   notice.
 
+## As built in step 7 (21 Nov 2026)
+
+Migration V38 (the plan said V36; V36 and V37 were taken by steps 5b and 6). §6 as written, with what building it settled.
+
+**The notice (D25, D27).** A second type in ADR-039's registry, `DEMO_REGISTRATION_NOTICE`, template `notice-demo-1`.
+- **When.** The register publishes `CaseInscriptionRegistered` when a case's CREATION or TRANSFER becomes registered; the
+  issuance module listens after the commit and issues the notice in its own transaction, as the conservator whose
+  signature registered it. A failure (key custody down) is audited (`PROCEDURE_NOTICE_ISSUED`, `FAILED`,
+  `KEY_CUSTODY_UNAVAILABLE`) and never undoes the registration: the case shows "notice not yet issued".
+- **Once.** Operation key `REGISTRATION_NOTICE:<inscription>`: a retry, or two at once, give the same notice; the
+  registry's unique key is the last word.
+- **Who.** Its issuers are the office's conservators (`register.inscribe`, `register.confirm`) and its counter officers
+  (`procedure.delivery.record`), never the applicant (`registration_notice_issuer`). A counter officer asks again through
+  `POST /api/v1/cases/{id}/registration-notice`. The applicant's own issuance path stays the acknowledgment's only: the V20
+  policy now names that type. The issuers read the notice back through a policy of its own, since a conservator does not
+  read the office's applications.
+- **What it prints, checked.** The case's reference, the title, the inscription's number and kind, its time, the office,
+  the parcel and each holder with their interest and share; never an identity number. The database checks the title,
+  the inscription, the kind, the case, the office and the applicant against the register before it stores the notice
+  (`issued_document_notice_guard`); a re-issue prints the same facts. Every page carries §6's words; many holders run onto
+  further pages.
+- **For the applicant**, issued to them and theirs to download (`GET /api/v1/applications/{id}/registration-notice/file`);
+  it verifies publicly like the acknowledgment, the answer naming its type and status, never the case or a holder.
+
+**The collection (§6).** `procedure_delivery`, append-only, one per case, through `procedure_delivery_record()` only.
+- Recorded by a counter officer of the office (`procedure.delivery.record`) who is neither the applicant nor a person of
+  the case (`RECORDER_IS_PARTY`), for a case whose type has `delivery`, once registered and once its notice is valid
+  (`NOTICE_NOT_ISSUED`). The date is neither future nor before the registration.
+- The recipient is a holder of the registered inscription in person, presenting the identity the register holds for
+  them (`RECIPIENT_IDENTITY_MISMATCH`, case and spaces forgiven), or a representative of one, with their own name and
+  identity and the reference of their authority document (`AUTHORITY_REQUIRED`; never the holder's own identity,
+  `REPRESENTATIVE_IS_HOLDER`).
+- The number presented is stored, never shown back and never audited (`PROCEDURE_DELIVERY_RECORDED` names the kind of
+  recipient, the date and the notice; its subjects are the case and the title).
+- **"The officer is never the recipient."** The database refuses a recorder who is the applicant or a person of the case;
+  a representative's identity is not compared with the officer's, since staff accounts carry no identity document.
+
+**The statuses (§6).** Read from the records, never stored: `application_registration()` adds the notice's number and time
+once valid, and the day it was collected. ADR-032's state machine is unchanged; `APPROVED` stays final. The procedure
+panel reads `procedure_case_collection()`: the registration, the notice and whether the reader may ask for it again, the
+holders (the kind of identity, never its number), the collection, and why it cannot be recorded now.
+
+**For the owner's review.**
+1. *The authority document is a reference, not a scanned file.* §6 asks for "the representative's authority document when
+   there is one"; the record keeps its reference, so no file, retention class or download path is added. Scanning it at
+   the counter, as identity documents are (ADR-043), is a small addition if wanted.
+2. *A holder in person must present the identity the register holds.* A holder whose document has since been renewed
+   cannot collect in person until their identity is corrected; a representative can.
+3. *A notice revoked by the document officer* (ADR-039) blocks the collection until it is re-issued (`NOTICE_NOT_ISSUED`).
+
+**Tests.** pgTAP `35` (35 more): the issuers and the facts; the notice refused to the applicant and another office, with
+a wrong title, inscription, operation or recipient; once per inscription; the applicant's statuses; every refusal of the
+collection, then a holder in person; once per case; append-only; the subjects; the privileges. `CaseRegistrationIT`: the
+notice issued after a CREATION, for the applicant, downloaded and verified as authentic, a retry giving the same notice,
+the collection with a wrong identity refused then recorded; procedure B's TRANSFER registered with key custody refusing
+the issuance key, then a counter officer's retries issuing exactly one notice. `PermissionMatrixIT` (six endpoints),
+`ApplicantPayloadSchema` (three fields). Vitest: the applicant's statuses; the retry, the holder's and the
+representative's collection, the reason another officer must record it.
+
+## Owner's review of step 7 (21 Nov 2026), as built
+
+The owner accepted step 7 and two of its open points: the authority document stays a reference, not a scanned copy; a
+holder in person presents the identity the register holds, **provided the register can be corrected**. They asked for
+two changes and one check. V38 was amended in place (it was never released; the local database was at V37).
+
+**1. "The officer is never the recipient" (§6).** Staff accounts carry no identity document, so the database could not
+compare a representative with the officer recording the handover. Of the two remedies the owner offered, staff identity
+or a second officer, the second is built: it needs no new personal data and checks what was in front of the counter.
+- `procedure_delivery` no longer ends the collection: a record awaits `procedure_delivery_review`, append-only, one
+  review per record.
+- A second counter officer of the office (`procedure.delivery.record`), never the recorder (`CONFIRMER_IS_RECORDER`), nor
+  the applicant or a person of the case, **confirms** by typing the number of the identity document they see presented.
+  The screen and the API never show the number recorded; a different one is refused (`CONFIRMATION_MISMATCH`, case and
+  spaces forgiven). Only then is the case collected: `application_registration().collected_on`, one confirmation per
+  case (a unique index).
+- Either officer **rejects** a wrong record with a reason (10 to 500 characters); the handover is then recorded again.
+  A record awaiting its review blocks another (`AWAITING_CONFIRMATION`).
+- Audited: `PROCEDURE_DELIVERY_CONFIRMED` and `PROCEDURE_DELIVERY_REJECTED`, never the number.
+- **The limit, kept explicit.** Two officers acting together are not stopped, and an officer collecting as a
+  representative is stopped only by the second officer's eyes. Staff identity documents would let the database compare
+  numbers; that needs their collection, retention and four-eyes recording, and is not built.
+
+**2. The notice's check of what it prints.** Step 7's `issued_document_notice_guard` was `SECURITY DEFINER`: it read the
+whole case, inscription and title without row-level security, and its distinct refusals told whoever tried whether a
+case existed and was registered.
+- The guard is now an ordinary trigger, run as the application's role under row-level security, like its caller.
+- Its only read beyond row-level security is `registration_notice_expected(case)`: one row of the facts it compares
+  (inscription, applicant, office, reference, title number, inscription number, kind), only for the case's issuers, or
+  for a document officer re-issuing one of that case's notices; nothing for anyone else, nor before the registration.
+- Whoever may not issue gets one answer (`42501`), whatever the case. The notices it consults (one valid per case, the
+  one a new notice follows, the one a re-issue replaces) are read as the caller.
+- pgTAP checks that the guard is not `SECURITY DEFINER` and what `registration_notice_expected()` returns to whom.
+
+**3. A revoked notice never appears valid.** Verification already answered `REVOKED` by file and by number. The downloads
+did not: they served the case's latest document whatever its status.
+- `GET .../registration-notice/file` (applicant and office) and, for the same reason, the acknowledgment's file now
+  serve a document only while it is valid (`409 DOCUMENT_NOT_VALID`). The applicant's screen reads no notice, and the
+  procedure panel offers no download of a revoked notice and hands nothing over.
+- A revoked or cancelled notice used to leave the case without a way to collect: the operation key was spent and
+  ADR-039 re-issues only a valid document. A counter officer now issues a **new notice**: its operation key names the
+  one it follows (`REGISTRATION_NOTICE:<inscription>:AFTER:<notice>`), so asking again gives the same one, and a case has
+  one valid notice at most (checked under a per-case lock).
+- A copy downloaded before the revocation still exists on paper or disk: its QR code and number lead to the
+  verification, which says it is revoked. That is the limit of any paper.
+
+**Correcting an outdated identity (the owner's condition).** The register already has the process: a CORRECTION of the
+case's inscription, proposed and signed by two conservators (ADR-040), naming the holder with their current identity (a
+new register party). The collection and any new notice now read the holders the latest registered CORRECTION names
+(`inscription_current_holders()`); the old identity is refused. Documented in the procedures guide; pgTAP `35` checks it.
+
+**Found by the end-to-end run (step 8).** A conservator verifying procedure B's title could not open the procedure
+view: the endpoint asked for `application.read`, which conservators do not hold, although the database already let them
+read the case (`procedure_readable`, any holder of one of its stages' permissions). `GET /api/v1/procedures/{id}` now
+also admits `procedure.stage.title` at the case's office; the database still narrows it. `CaseRegistrationIT` checks it.
+The screens also offered a single signature for a TRANSFER from a case, which the server refuses (D46); they now ask for
+two, as for a CREATION from a case (Vitest `register.test.tsx`).
+
+**Tests.** pgTAP `35` (142): the guard's single answer and its privileges; the revocation, the spent first operation, a
+new notice naming the revoked one, once; the corrected holder; the second officer's confirmation and its refusals, the
+rejection and the record again, a representative confirmed, final once confirmed; append-only. `CaseRegistrationIT`: the
+revoked notice refused to download (applicant and office), verified as revoked by file and number, a new notice once,
+the second officer's confirmation (the recorder refused, a wrong number refused), a representative's record rejected
+then recorded again and confirmed. `IssuanceIT`: a revoked acknowledgment is no longer served. Vitest: the confirmation,
+the rejection, a revoked notice with **Issue a new notice**.
+
 ## Amended by ADR-043 (14 Nov 2026)
 
 - **The holders** of a CREATION from a case are the owners of the ownership statement the decision approved, from
@@ -845,8 +970,8 @@ Small steps; each ends with its tests green and is reported for review.
 | 4 | **Publication and objections** (done) | V33: `procedure_notice`, `procedure_objection`, the period setting, the public notices endpoint and page, the supervisor's decision | pgTAP: the period, the late objection, the recorder never deciding, the block; IT; throttling; Vitest |
 | 5 | **Procedure A: registration** (done) | V34: `register_propose_from_case`, origin `IMMATRICULATION`, `land_title.application_id`, the queue "Approved, to register" | pgTAP: every refusal in §4; `RegisterIT` from an approved case to a signed CREATION |
 | 6 | **Procedure B: mutation** (done) | V37: `application.title_id`, the deposit's case checked, `TITLE_VERIFICATION` and `DUTIES_EVIDENCE`, TRANSFER needs the approved case | pgTAP: every refusal in §5; `db-test.sh`: a case's deposit racing another deposit; IT through the notary's account |
-| 7 | **Notice and delivery** | V36: `DEMO_REGISTRATION_NOTICE`; issuance after registration, idempotent, with a retry endpoint; `procedure_delivery`; the applicant's statuses | pgTAP; `IssuanceIT`; `TrackingIT` and the schema test; Vitest |
-| 8 | **Seed and e2e** | DEMO cases of both procedures through the real workflow; e2e journeys A and B, from submission to collection | idempotent seed; e2e |
+| 7 | **Notice and delivery** (done) | V38 (V36 and V37 were taken): `DEMO_REGISTRATION_NOTICE`; issuance after registration, idempotent, with a retry endpoint; `procedure_delivery`; the applicant's statuses | pgTAP `35`; `CaseRegistrationIT` (custody down and back); `PermissionMatrixIT` and the schema test; Vitest |
+| 8 | **Seed and e2e** (done) | The demo cast gains the procedures' staff (a case cannot be seeded: every staff step needs a security key); e2e journeys A and B, from submission to collection, with the third conservator, the revocation and new notice, the representative and key custody withheld by a drill | `e2e/tests/procedures.ts`: 46 passed locally (22 Nov 2026) |
 | 9 | **Docs** | a guide `docs/guides/procedures.md`; the dated notes; manual chapters; the permission matrix; the README | `DocumentationSyncTest` |
 | 10 | **Full verification** | backend, pgTAP, frontend, stack rebuild, probes, e2e, secret scan; then CI on the pushed branch | real results only |
 
