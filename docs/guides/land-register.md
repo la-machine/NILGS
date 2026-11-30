@@ -145,6 +145,7 @@ both signatures, recomputes the chain and every derived version. On screen: **Ve
 | 409 `TRANSACTION_CLOSED` on a document | The deposit is registered, withdrawn or refused: it keeps its documents and takes no more |
 | 422 `SIGNATURE_INVALID` after adding a document | The signature no longer covers every document: sign again |
 | 403 on a record that exists | Without `register.read` at its office, the record is not reachable; an unknown id also answers 403 |
+| A title just registered is missing from **Titles** (before 30 Nov 2026) | The list showed one page (`SNIGF_REGISTER_PAGE_SIZE`, 20) in ascending number, with no next page, so the newest titles fell off once an office held more than a page. It is now newest first, with **More titles** for the next page (`RegisterIT.theTitlesAreListedNewestFirst`, Vitest `register.test.tsx`) |
 
 ## Production
 

@@ -728,6 +728,21 @@ class RegisterIT extends CaseFlowIntegrationTest {
         assertThat(officer.browser().send(get(BASE + "/titles/" + UUID.randomUUID())).getStatus()).as("unknown: no office to hold").isEqualTo(403);
     }
 
+    /** Newest first: past a page of titles, the one just registered is still on the first page (found by step 10's e2e). */
+    @Test
+    void theTitlesAreListedNewestFirst() throws Exception {
+        Officer officer = conservator();
+        String earlier = title(officer, party(officer, "DEMO Earlier Owner"));
+        String later = title(officer, party(officer, "DEMO Later Owner"));
+
+        JsonNode page = ok(officer.browser().send(get(BASE + "/titles").param("office", OFFICE)), 200);
+        assertThat(page.get(0).path("id").asString("")).isEqualTo(later);
+        assertThat(page.get(1).path("id").asString("")).isEqualTo(earlier);
+        List<String> numbers = new java.util.ArrayList<>();
+        page.forEach(t -> numbers.add(t.path("number").asString("")));
+        assertThat(numbers).isSortedAccordingTo(java.util.Comparator.reverseOrder());
+    }
+
     /** PermissionMatrixIT covers the office endpoints; these take their office from the record itself. */
     @Test
     void everyEndpointOnARecordChecksItsPermissionAtThatRecordsOffice() throws Exception {

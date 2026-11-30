@@ -20,6 +20,10 @@ import type { CaseToRegister, Conflict, ConflictOutcome, Inscription, Party, Tit
 import { CaseToRegisterItem } from './CasesToRegister'
 import { ProposalItem } from './Proposals'
 
+// The server's smallest page (SNIGF_REGISTER_PAGE_SIZE is 5 to 200, RegisterProperties): a first page shorter than
+// this holds every title, so "More titles" is not offered.
+const MIN_PAGE_SIZE = 5
+
 interface Loaded {
   titles: TitleSummary[]; proposals: Inscription[]; conflicts: Conflict[]; overdue: Transaction[]; parties: Party[]; cases: CaseToRegister[]
 }
@@ -34,6 +38,19 @@ export function RegisterPage({ ctx, params }: { ctx: PageContext; params: URLSea
   const [failure, setFailure] = useState<string | null>(null)
   const [reloads, setReloads] = useState(0)
   const reload = () => setReloads((n) => n + 1)
+  // Titles come a page at a time, newest first (the server's page size). "More titles" appends the next page and
+  // stays offered while a page comes back full.
+  const [pageSize, setPageSize] = useState(0)
+  const [titlePages, setTitlePages] = useState({ next: 1, more: false, busy: false })
+  const loadMoreTitles = () => {
+    setTitlePages((p) => ({ ...p, busy: true }))
+    registerApi.titles(office, titlePages.next)
+      .then((page) => {
+        setData((d) => d && { ...d, titles: [...d.titles, ...page.filter((t) => !d.titles.some((s) => s.id === t.id))] })
+        setTitlePages((p) => ({ next: p.next + 1, more: page.length > 0 && page.length >= pageSize, busy: false }))
+      })
+      .catch((e) => { setFailure(errorMessage(texts, e)); setTitlePages((p) => ({ ...p, busy: false })) })
+  }
 
   useEffect(() => {
     if (!office) return
@@ -42,7 +59,10 @@ export function RegisterPage({ ctx, params }: { ctx: PageContext; params: URLSea
     Promise.all([registerApi.titles(office), registerApi.proposals(office), registerApi.conflicts(office), registerApi.overdue(office), registerApi.parties(office),
       proposing ? registerApi.caseQueue() : Promise.resolve([] as CaseToRegister[])])
       .then(([titles, proposals, conflicts, overdue, parties, cases]) => {
-        if (current) setData({ titles, proposals, conflicts, overdue, parties, cases: cases.filter((c) => c.officeCode === office) })
+        if (!current) return
+        setData({ titles, proposals, conflicts, overdue, parties, cases: cases.filter((c) => c.officeCode === office) })
+        setPageSize(titles.length)
+        setTitlePages({ next: 1, more: titles.length >= MIN_PAGE_SIZE, busy: false })
       })
       .catch((e) => { if (current) setFailure(errorMessage(texts, e)) })
     return () => { current = false }
@@ -81,6 +101,11 @@ export function RegisterPage({ ctx, params }: { ctx: PageContext; params: URLSea
                   ))}
                 </tbody>
               </table>
+            )}
+            {titlePages.more && (
+              <div className="form-actions start">
+                <Button onClick={loadMoreTitles} busy={titlePages.busy} disabled={titlePages.busy} data-more-titles>{k.moreTitles}</Button>
+              </div>
             )}
           </Card>
           {canPropose && (

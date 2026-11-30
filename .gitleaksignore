@@ -9,3 +9,9 @@
 # infra/secrets/demo_accounts). Reviewed 2026-10-29.
 4f1264bfc61ebd6e60b6f10fddfb2519e0dca415:backend/src/test/java/org/snigf/mvp/identity/IdentityIntegrationTest.java:generic-api-key:62
 6e870759fbb94af948a7b2c76101c8a35e4fc06f:backend/src/test/java/org/snigf/mvp/identity/AuthFlowIT.java:generic-api-key:44
+#
+# Fake document storage key "fedcba9876543210fedcba9876543210" of a file record in pgTAP fixtures
+# (a stage's report and an objection's claim; no file exists behind it and no environment uses
+# it: storage keys are random per upload). Reviewed 2026-11-30.
+8ccc14784f7bc9219096a085cd18d329008b02e4:backend/src/test/sql/t/33_procedure_stage_records.sql:generic-api-key:257
+8ccc14784f7bc9219096a085cd18d329008b02e4:backend/src/test/sql/t/34_procedure_publication_objections.sql:generic-api-key:251

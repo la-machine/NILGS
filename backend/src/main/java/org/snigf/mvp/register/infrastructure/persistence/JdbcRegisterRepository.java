@@ -100,7 +100,7 @@ class JdbcRegisterRepository implements RegisterRepository {
                           JOIN office o ON o.id = t.office_id
                           JOIN title_version v ON v.title_id = t.id
                                AND v.version_no = (SELECT max(m.version_no) FROM title_version m WHERE m.title_id = t.id)
-                         WHERE o.code = :office ORDER BY t.number LIMIT :limit OFFSET :offset""")
+                         WHERE o.code = :office ORDER BY t.number DESC LIMIT :limit OFFSET :offset""")
                 .param("office", officeCode).param("limit", limit).param("offset", offset)
                 .query((rs, n) -> new Register.TitleSummary(rs.getObject("id", UUID.class), rs.getString("number"), rs.getString("code"),
                         rs.getInt("version_no"), rs.getString("status"), rs.getString("holder_names"), rs.getBoolean("locked"),

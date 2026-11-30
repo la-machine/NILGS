@@ -4,7 +4,7 @@
 
 | Status | Date | Deciders |
 | --- | --- | --- |
-| **Accepted, revision 3.** D22 to D25 answered by the project owner on 11 Nov 2026; P1 to P3 confirmed and P4 amended the same day, with three clarifications (D26 to D28); the step-2 deviation (procedure A as a new type) and D29 (four distinct acts) confirmed with step 3. Steps 2 and 3 of 10 built (11 Nov 2026); step 3 verified and step 4 built, and D30 to D34 decided by the owner (13 Nov 2026); step 5 built (14 Nov 2026); step 6 designed and D45 to D47 decided (16 Nov 2026). Step 6 built (16 Nov 2026); step 7 built (21 Nov 2026, V38), reviewed by the owner and amended the same day (a second officer confirms each collection, a narrower notice check, a new notice after a revocation); step 8 built (21 Nov 2026). | 2026-11-11 | Project owner, Pythagore (FLYT) |
+| **Accepted, revision 3.** D22 to D25 answered by the project owner on 11 Nov 2026; P1 to P3 confirmed and P4 amended the same day, with three clarifications (D26 to D28); the step-2 deviation (procedure A as a new type) and D29 (four distinct acts) confirmed with step 3. Steps 2 and 3 of 10 built (11 Nov 2026); step 3 verified and step 4 built, and D30 to D34 decided by the owner (13 Nov 2026); step 5 built (14 Nov 2026); step 6 designed and D45 to D47 decided (16 Nov 2026). Step 6 built (16 Nov 2026); step 7 built (21 Nov 2026, V38), reviewed by the owner and amended the same day (a second officer confirms each collection, a narrower notice check, a new notice after a revocation); step 8 built (21 Nov 2026). Step 9 (docs) done and step 10 (full verification) run on 30 Nov 2026: see "Steps 9 and 10". | 2026-11-11 | Project owner, Pythagore (FLYT) |
 
 ## Context
 
@@ -937,6 +937,34 @@ the second officer's confirmation (the recorder refused, a wrong number refused)
 then recorded again and confirmed. `IssuanceIT`: a revoked acknowledgment is no longer served. Vitest: the confirmation,
 the rejection, a revoked notice with **Issue a new notice**.
 
+## Steps 9 and 10 (30 Nov 2026)
+
+**Step 9, docs.** The guide (`docs/guides/procedures.md`) covers steps 2 to 8 and what Slice 4 leaves out; the
+security model's procedures row now covers step 7 (V38) and V39; the ADR index, the frontend chapter and the README
+say Slice 4 is built. The permission matrix and the data model already covered every procedure permission and table.
+
+**Step 10, full verification**, on `49f117f` plus step 9's change, real results only:
+
+| Check | Result |
+| --- | --- |
+| Backend `./mvnw verify` | 413 tests (200 unit, 213 integration), 0 failures |
+| pgTAP | 1,462 tests in 39 files; the concurrent audit chain and the six races pass |
+| Frontend | lint, structure check, type-check build; Vitest 209 in 38 files |
+| Stack rebuilt, probes | security 38/38, segmentation 4/4 |
+| End-to-end, Chromium | 46 passed, 1 skipped (the opt-in design tour) |
+| gitleaks, whole history | no leaks (two reviewed fingerprints added) |
+| CI on `49f117f` | backend, frontend and stack green, end-to-end and secret scan included |
+
+**Found by step 10.** The register's **Titles** list loaded one page (`SNIGF_REGISTER_PAGE_SIZE`, 20) in ascending
+number, with no next page: past 20 titles at an office, a title just registered was not shown. The local database had
+22; CI's starts empty. It is now newest first with **More titles** (`RegisterIT.theTitlesAreListedNewestFirst`,
+Vitest). The first end-to-end run failed on it, the second passed.
+
+Acceptance (see "Slice 4 scope and acceptance") is met: every rule has its pgTAP test; `CaseRegistrationIT` and
+`ProcedureIT` walk both procedures through the API with their signatures; `PermissionMatrixIT` covers every new
+endpoint; `ApplicantPayloadSchema` pins the applicant's projection; e2e covers both procedures from submission to the
+confirmed collection; CI is green.
+
 ## Amended by ADR-043 (14 Nov 2026)
 
 - **The holders** of a CREATION from a case are the owners of the ownership statement the decision approved, from
@@ -972,8 +1000,8 @@ Small steps; each ends with its tests green and is reported for review.
 | 6 | **Procedure B: mutation** (done) | V37: `application.title_id`, the deposit's case checked, `TITLE_VERIFICATION` and `DUTIES_EVIDENCE`, TRANSFER needs the approved case | pgTAP: every refusal in §5; `db-test.sh`: a case's deposit racing another deposit; IT through the notary's account |
 | 7 | **Notice and delivery** (done) | V38 (V36 and V37 were taken): `DEMO_REGISTRATION_NOTICE`; issuance after registration, idempotent, with a retry endpoint; `procedure_delivery`; the applicant's statuses | pgTAP `35`; `CaseRegistrationIT` (custody down and back); `PermissionMatrixIT` and the schema test; Vitest |
 | 8 | **Seed and e2e** (done) | The demo cast gains the procedures' staff (a case cannot be seeded: every staff step needs a security key); e2e journeys A and B, from submission to collection, with the third conservator, the revocation and new notice, the representative and key custody withheld by a drill | `e2e/tests/procedures.ts`: 46 passed locally (22 Nov 2026) |
-| 9 | **Docs** | a guide `docs/guides/procedures.md`; the dated notes; manual chapters; the permission matrix; the README | `DocumentationSyncTest` |
-| 10 | **Full verification** | backend, pgTAP, frontend, stack rebuild, probes, e2e, secret scan; then CI on the pushed branch | real results only |
+| 9 | **Docs** (done) | a guide `docs/guides/procedures.md`; the dated notes; manual chapters; the permission matrix; the README | `DocumentationSyncTest` |
+| 10 | **Full verification** (done) | backend, pgTAP, frontend, stack rebuild, probes, e2e, secret scan; then CI on the pushed branch | real results only |
 
 ### Risks
 

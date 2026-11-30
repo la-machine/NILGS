@@ -6,15 +6,18 @@
 must be confirmed with MINDCAF and the conservations before real use ([ADR-042](../adr/042-registration-and-transfer-procedures.md),
 [ADR-040](../adr/040-land-register.md) §10).
 
-This guide grows with Slice 4. It describes what is built today. The full design, and what comes next,
-is in ADR-042.
+Slice 4 is complete (30 Nov 2026): this guide describes both procedures as built. The full design, and what is
+left out of Slice 4 (procedure C, online objections, any tax computation, any certificate of ownership or official
+title document), is in ADR-042.
 
 | Step | Built | Where |
 | --- | --- | --- |
 | 2 | the procedures in the type catalogue, the stage catalogue, the permissions and the commission secretary role | V31 |
 | 3 | stage records, corrections, evidence, the gate on approval, the screens | V32 |
 | 4 to 6 | publication and objections, registration (A), mutation (B) | V33 to V37 |
-| 7 | the DEMO notice of registration and its collection | V38 |
+| 7 | the DEMO notice of registration and its collection, confirmed by a second officer | V38 |
+| 8 | the procedures' staff in the demo cast; e2e journeys A and B, from submission to the confirmed collection | `e2e/tests/procedures.ts` |
+| 9 and 10 | this guide, the manual and the README brought up to date; full verification | ADR-042 "Steps 9 and 10" |
 
 ## The three DEMO application types
 

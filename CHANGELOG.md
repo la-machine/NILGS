@@ -9,6 +9,36 @@ Each entry names the decision record (ADR) and the guide (`docs/guides/`) that e
 
 ## [Unreleased]
 
+### Procedures A and B, steps 9 and 10: documented and verified; Slice 4 complete
+
+[ADR-042](docs/adr/042-registration-and-transfer-procedures.md) "Steps 9 and 10 (30 Nov 2026)"; guides
+[procedures](docs/guides/procedures.md), [land register](docs/guides/land-register.md).
+
+#### Fixed
+- **A title just registered was missing from the register's Titles list** once an office held more than one page of
+  titles (`SNIGF_REGISTER_PAGE_SIZE`, 20). The screen loaded page 0 only, in ascending number, so the newest titles were
+  never shown. Found by the local end-to-end run, whose database had 22 titles; CI starts empty and never reached it.
+  The list is now newest first (`JdbcRegisterRepository.titles`), with **More titles** for the next page
+  (`RegisterPage.tsx`). Tests: `RegisterIT.theTitlesAreListedNewestFirst`, Vitest `register.test.tsx`.
+
+#### Changed
+- **Docs (step 9):** the ADR index, the security model's procedures row (step 7's notice and second-officer collection,
+  V38 and V39), the procedures guide's step table, the frontend chapter and the README (Slice 4's status, the
+  `maps`, `retention` and `procedure` modules in the layout) now describe Slice 4 as built.
+- **`.gitleaksignore`:** two reviewed fingerprints of commit `8ccc147`: the fake storage key
+  `fedcba9876543210fedcba9876543210` of a file record in pgTAP `33` and `34`. CI's scan of the pushed commits passed;
+  the full-history scan flagged them.
+
+#### Verified (step 10, 30 Nov 2026, local, on `49f117f` plus this change)
+- Backend `./mvnw verify`: 413 tests (200 unit, 213 integration), `DocumentationSyncTest` included.
+- pgTAP: 1,462 tests in 39 files, the concurrent audit chain and six races, all passing.
+- Frontend: lint, structure check, type-check build, Vitest 209 in 38 files.
+- Stack rebuilt; security probe 38/38, segmentation probe 4/4.
+- End-to-end in Chromium: 46 passed, 1 skipped (the design tour), both procedures from submission to the confirmed
+  collection. The first run failed on the titles list above; the second passed.
+- gitleaks over the whole history: no leaks.
+- CI (GitHub Actions) on `49f117f`: backend, frontend and stack green, end-to-end and secret scan included.
+
 ### Changed: a person's name no longer needs "DEMO" (owner's decision; ADR-043 note, V39)
 
 A name is written as the person is called: "Frank Loic", not "DEMO Frank Loic". This covers the declaration of a case,

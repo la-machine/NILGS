@@ -341,5 +341,22 @@ describe('the conservation', () => {
     expect(screen.queryByText('DEMO-APP-2026-000009-X')).toBeNull()
     expect(screen.getByText(t('en').register.demoTitle)).toBeTruthy()
     expect(screen.getByText(/DEMO First.*DEMO Second/)).toBeTruthy()
+    expect(screen.queryByText(t('en').register.moreTitles)).toBeNull()
+  })
+
+  it('offers more titles while a page comes back full, and appends the next page', async () => {
+    const title = (n: number) => ({ id: `t${n}`, number: `DEMO-TF-DEMO1-0000${String(n).padStart(2, '0')}-A`, officeCode: 'DEMO1', version: 1,
+      status: 'ACTIVE', holderNames: `Owner ${n}`, locked: false, inConflict: false })
+    const titles = vi.spyOn(registerApi, 'titles').mockImplementation(async (_office, page = 0) =>
+      page === 0 ? [7, 6, 5, 4, 3].map(title) : page === 1 ? [2, 1].map(title) : [])
+    for (const api of ['proposals', 'parties', 'conflicts', 'overdue', 'caseQueue'] as const) vi.spyOn(registerApi, api).mockResolvedValue([])
+    render(<DialogProvider><RegisterPage ctx={ctx} params={new URLSearchParams()} /></DialogProvider>)
+    expect(await screen.findByText('Owner 7')).toBeTruthy()
+    expect(screen.queryByText('Owner 2')).toBeNull()
+    fireEvent.click(screen.getByText(t('en').register.moreTitles))
+    expect(await screen.findByText('Owner 1')).toBeTruthy()
+    expect(titles).toHaveBeenLastCalledWith('DEMO1', 1)
+    expect(document.querySelectorAll('[data-title]')).toHaveLength(7)
+    await waitFor(() => expect(screen.queryByText(t('en').register.moreTitles)).toBeNull())
   })
 })
