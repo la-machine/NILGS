@@ -351,7 +351,7 @@ function ProposeForm({ texts, view, parties, onDone }: { texts: Texts; view: Tit
             <Field label={k.note}><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
           </>
         )}
-        <Field label={k.authority} hint={k.demoNameHint} required requiredLabel={texts.common.required}><input value={reference} onChange={(e) => setReference(e.target.value)} required /></Field>
+        <Field label={k.authority} required requiredLabel={texts.common.required}><input value={reference} onChange={(e) => setReference(e.target.value)} required /></Field>
         <Field label={k.reason} hint={k.reasonHint} required requiredLabel={texts.common.required}><textarea rows={2} value={reason} maxLength={REASON_MAX} onChange={(e) => setReason(e.target.value)} required /></Field>
         <Field label={k.evidence} hint={k.evidenceHint} required requiredLabel={texts.common.required}><input value={evidence} onChange={(e) => setEvidence(e.target.value)} required /></Field>
         <div className="form-actions start"><Button type="submit" variant="primary" icon="plus" busy={busy} disabled={busy}>{k.propose}</Button></div>

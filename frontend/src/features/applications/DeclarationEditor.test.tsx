@@ -41,26 +41,28 @@ describe('the applicant\'s declaration (ADR-043)', () => {
     expect(screen.getByText('Person 1: enter the full name')).toBeTruthy()
     expect(screen.getByText('DEMO data, not verified')).toBeTruthy()
     fireEvent.change(screen.getByLabelText(/^Full name/), { target: { value: 'Frank Loic' } })
-    expect(screen.getByText(/^Frank Loic: the name must contain "DEMO"/)).toBeTruthy()
+    // The name is written as the person is called: only the identity number is still to give.
+    expect(screen.queryByText(/^Frank Loic: the name/)).toBeNull()
+    expect(screen.getByText('Frank Loic: enter the identity document number')).toBeTruthy()
   })
 
-  it('names the cause, never its consequences: a name without DEMO is still the applicant and the owner', () => {
+  it('names the cause, never its consequences: a refused identity number leaves the applicant and the owner', () => {
     const d: Declaration = { capacity: 'SELF', persons: [
       { ref: 'p1', kind: 'NATURAL_PERSON', roles: ['APPLICANT', 'INTENDED_OWNER'], fullName: 'Frank Loic', identityKind: 'NATIONAL_ID', identityNumber: 'DL206875621', phone: '697485852' }],
       shares: [{ person: 'p1', interest: 'OWNERSHIP', shareNum: '1', shareDen: '1' }], mandates: [] }
-    expect(checkDeclaration(d).problems).toEqual(['NAME_NOT_DEMO:p1', 'NUMBER_NOT_DEMO:p1'])
-    const fixed = { ...d, persons: [{ ...d.persons[0], fullName: 'DEMO Frank Loic', identityNumber: 'DEMO-206875621' }] }
+    expect(checkDeclaration(d).problems).toEqual(['NUMBER_NOT_DEMO:p1'])
+    const fixed = { ...d, persons: [{ ...d.persons[0], identityNumber: 'DEMO-206875621' }] }
     expect(checkDeclaration(fixed).problems).toEqual([])
   })
 
   it('shows the field\'s own error once the field is left, and says when all is complete', () => {
     render(<Harness onState={() => {}} />)
     const name = screen.getByLabelText(/^Full name/)
-    fireEvent.change(name, { target: { value: 'Frank' } })
+    fireEvent.change(name, { target: { value: 'Fr' } })
     expect(name.getAttribute('aria-invalid')).toBeNull()
     fireEvent.blur(name)
     expect(name.getAttribute('aria-invalid')).toBe('true')
-    fireEvent.change(name, { target: { value: 'DEMO Frank' } })
+    fireEvent.change(name, { target: { value: 'Frank' } })
     fireEvent.change(screen.getByLabelText(/^Document number/), { target: { value: 'DEMO-123456' } })
     fireEvent.change(screen.getByLabelText(/^Phone/), { target: { value: '+237 690000000' } })
     fireEvent.change(screen.getByLabelText(/numerator/), { target: { value: '1' } })

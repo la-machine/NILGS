@@ -158,8 +158,8 @@ SELECT throws_ok(format($$ SELECT pg_temp.pdep('00000000-0000-0000-0000-00000000
         '{"kind":"NOTARY","fullName":"DEMO Buyer","identityKind":"NATIONAL_ID","identityNumber":"DEMO-ID-BUYER"}') $$, pg_temp.c('t1')),
     'RG001', 'DEPOSITOR_INVALID', 'the depositor is never a notary');
 SELECT throws_ok(format($$ SELECT pg_temp.pdep('00000000-0000-0000-0000-0000000000f1', %L, pg_temp.files(repeat('1', 64)),
-        '{"kind":"NATURAL_PERSON","fullName":"Real Buyer","identityKind":"NATIONAL_ID","identityNumber":"DEMO-ID-BUYER"}') $$, pg_temp.c('t1')),
-    'RG001', 'DEPOSITOR_INVALID', 'only synthetic depositors');
+        '{"kind":"NATURAL_PERSON","fullName":"Real Buyer","identityKind":"NATIONAL_ID","identityNumber":"CM-ID-BUYER"}') $$, pg_temp.c('t1')),
+    'RG001', 'DEPOSITOR_INVALID', 'a depositor''s identity number stays fictitious (DEMO); the name is free (V39)');
 SELECT throws_ok(format($$ SELECT pg_temp.pdep('00000000-0000-0000-0000-0000000000f5', %L, pg_temp.files(repeat('1', 64))) $$, pg_temp.c('t1')),
     'RG001', 'TITLE_NOT_FOUND', 'an office not served: as if the title did not exist');
 SELECT throws_ok(format($$ SELECT pg_temp.pdep('00000000-0000-0000-0000-0000000000f2', %L, pg_temp.files(repeat('1', 64))) $$, pg_temp.c('t1')),
@@ -192,7 +192,7 @@ SELECT is((SELECT status FROM pending_transaction WHERE id = pg_temp.c('b')::uui
 SELECT is((SELECT count(*)::int FROM transaction_conflict WHERE arriving_id = pg_temp.c('b')::uuid AND holding_id = pg_temp.c('a')::uuid), 1,
     'a conflict is opened for conservators');
 SELECT is((SELECT p.full_name FROM pending_transaction t JOIN register_party p ON p.id = t.submitted_by_party_id WHERE t.id = pg_temp.c('b')::uuid),
-    'DEMO Notary Three', 'a display name without DEMO is marked synthetic in the party');
+    'Notary Three', 'the depositor is named in the party as their account names them, with no DEMO added (V39)');
 INSERT INTO ctx SELECT 'c', pg_temp.q('00000000-0000-0000-0000-0000000000c1', format(
     $s$SELECT snigf.transaction_deposit(%L, 'SALE', (SELECT id FROM snigf.register_party WHERE full_name = 'DEMO Seller'), NULL, ARRAY['DEMO-DEED-1'], interval '30 days')$s$,
     pg_temp.c('t1')));

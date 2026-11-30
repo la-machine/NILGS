@@ -95,11 +95,12 @@ $f$;
 CREATE FUNCTION pg_temp.object(p_actor text, p_key text, p_name text DEFAULT 'DEMO Neighbour Mbarga',
                                p_statement text DEFAULT 'The eastern boundary crosses my field (synthetic)',
                                p_interest text DEFAULT 'NEIGHBOUR', p_files text DEFAULT '[]',
-                               p_case text DEFAULT '00000000-0000-0000-0000-00000000d001') RETURNS text
+                               p_case text DEFAULT '00000000-0000-0000-0000-00000000d001',
+                               p_number text DEFAULT 'DEMO-ID-0042') RETURNS text
 LANGUAGE sql AS $f$
     SELECT pg_temp.val(p_actor, format($q$ SELECT objection_id || ':' || replayed FROM snigf.procedure_objection_add(
         %L, %L::jsonb, %L, %L::jsonb, %L::uuid) $q$, p_case,
-        jsonb_build_object('name', p_name, 'identityKind', 'NATIONAL_ID', 'identityNumber', 'DEMO-ID-0042', 'interest', p_interest),
+        jsonb_build_object('name', p_name, 'identityKind', 'NATIONAL_ID', 'identityNumber', p_number, 'interest', p_interest),
         p_statement, p_files, p_key))
 $f$;
 CREATE FUNCTION pg_temp.decide_objection(p_actor text, p_objection text, p_outcome text, p_grounds text, p_stages text DEFAULT '{}',
@@ -232,8 +233,8 @@ SELECT throws_ok($$ SELECT pg_temp.object('00000000-0000-0000-0000-0000000000b3'
     'PC001', 'PROCEDURE_FORBIDDEN', 'nobody objects online: the applicant records nothing');
 SELECT throws_ok($$ SELECT pg_temp.object('00000000-0000-0000-0000-0000000000c1', NULL) $$,
     'PC001', 'IDEMPOTENCY_KEY_REQUIRED', 'a counter objection carries its retry key');
-SELECT throws_ok($$ SELECT pg_temp.object('00000000-0000-0000-0000-0000000000c1', gen_random_uuid()::text, 'Real Person') $$,
-    'PC001', 'OBJECTOR_NAME_INVALID', 'the objector is synthetic (DEMO)');
+SELECT throws_ok($$ SELECT pg_temp.object('00000000-0000-0000-0000-0000000000c1', gen_random_uuid()::text, 'Real Person', p_number => 'CM-0042') $$,
+    'PC001', 'OBJECTOR_IDENTITY_INVALID', 'the objector''s identity number stays fictitious (DEMO); the name is free (V39)');
 SELECT throws_ok($$ SELECT pg_temp.object('00000000-0000-0000-0000-0000000000c1', gen_random_uuid()::text, p_interest => 'CURIOUS') $$,
     'PC001', 'OBJECTOR_INTEREST_INVALID', 'the objector states their interest');
 SELECT throws_ok($$ SELECT pg_temp.object('00000000-0000-0000-0000-0000000000c1', gen_random_uuid()::text, p_statement => 'I object') $$,

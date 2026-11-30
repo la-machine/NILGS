@@ -141,7 +141,7 @@ both signatures, recomputes the chain and every derived version. On screen: **Ve
 | 409 `TITLE_CHANGED` | Another inscription was registered first. Withdraw it and propose again on the current version |
 | 409 `OPEN_CONFLICT` on a transfer | Decide the conflict first; this is the rule, not a fault |
 | 403 `RECEIVER_CANNOT_DECIDE` or `SELF_CONFIRMATION` | Another conservator must act |
-| 422 `REGISTER_INVALID` on a party | Names and identity numbers must contain `DEMO` |
+| 422 `REGISTER_INVALID` on a party | Identity numbers must contain `DEMO`; a name needs at least three characters (V39) |
 | 409 `TRANSACTION_CLOSED` on a document | The deposit is registered, withdrawn or refused: it keeps its documents and takes no more |
 | 422 `SIGNATURE_INVALID` after adding a document | The signature no longer covers every document: sign again |
 | 403 on a record that exists | Without `register.read` at its office, the record is not reachable; an unknown id also answers 403 |

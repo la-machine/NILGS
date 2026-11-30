@@ -10,7 +10,7 @@
 -- registration; two conservators sign; who reads.
 BEGIN;
 SET search_path = snigf, public, tap;
-SELECT plan(92);
+SELECT plan(93);
 
 DO $$ BEGIN PERFORM tap.seed_basic(); END $$;
 -- b1 cadastral officer; i1 and i2 intake officers (record and check); sp supervisor (checks only); i3 intake at DEMO2;
@@ -177,8 +177,10 @@ SELECT is(pg_temp.dp(jsonb_build_object('capacity', 'ON_BEHALF_OF_ONE',
 SELECT is(pg_temp.dp(jsonb_set(tap.self_declaration(), '{shares}', jsonb_build_array(pg_temp.share('p1', 1, 1, 'USUFRUCT') || '{"usufructTerm": "LIFE"}',
                                                                                        pg_temp.share('p1', 1, 1, 'BARE_OWNERSHIP')))),
     '', 'usufruct and bare ownership each total one');
-SELECT is(pg_temp.dp(jsonb_set(tap.self_declaration(), '{persons,0,fullName}', '"Applicant Real"')), 'PERSON_INVALID:p1,APPLICANT_REQUIRED,OWNER_REQUIRED,SHARE_INVALID',
-    'synthetic data only: every name says DEMO');
+SELECT is(pg_temp.dp(jsonb_set(tap.self_declaration(), '{persons,0,fullName}', '"Frank Loic"')), '',
+    'a name is written as the person is called: no DEMO is required in it (V39)');
+SELECT is(pg_temp.dp(jsonb_set(tap.self_declaration(), '{persons,0,identityNumber}', '"DL206875621"')), 'PERSON_INVALID:p1,APPLICANT_REQUIRED,OWNER_REQUIRED,SHARE_INVALID',
+    'an identity number stays visibly fictitious: it says DEMO');
 SELECT is(pg_temp.dp(tap.self_declaration() #- '{persons,0,phone}'), 'PHONE_REQUIRED', 'the applicant gives a phone number (D43)');
 SELECT is(pg_temp.dp(jsonb_set(pg_temp.several(), '{persons,2,ref}', '"p2"')),
     'PERSON_DUPLICATE:p2,CAPACITY_MISMATCH,MANDATE_INVALID,REPRESENTATIVE_WITHOUT_MANDATE:p1,MANDATE_MISSING:p2,SHARE_INVALID',
@@ -266,8 +268,8 @@ SELECT throws_ok($$ SELECT pg_temp.identity('00000000-0000-0000-0000-0000000000e
     'PC001', 'SOURCE_REQUIRED', '... an identity document, not a mandate');
 SELECT throws_ok($$ SELECT pg_temp.identity('00000000-0000-0000-0000-0000000000e1', 'p2', pg_temp.c('id_file'), 'DEMO Owner Two',
     p_supersedes => gen_random_uuid()) $$, 'PC001', 'STALE_VERSION', '... naming the version it replaces');
-SELECT throws_ok($$ SELECT pg_temp.identity('00000000-0000-0000-0000-0000000000e1', 'p2', pg_temp.c('id_file'), 'Owner Two') $$,
-    'PC001', 'IDENTITY_INVALID', 'a transcription is DEMO data too');
+SELECT throws_ok($$ SELECT pg_temp.identity('00000000-0000-0000-0000-0000000000e1', 'p2', pg_temp.c('id_file'), 'Ow') $$,
+    'PC001', 'IDENTITY_INVALID', 'a transcription names the person in at least three characters (no DEMO needed since V39)');
 SELECT throws_ok($$ SELECT pg_temp.identity('00000000-0000-0000-0000-0000000000e1', 'p1', pg_temp.c('id_file'), 'DEMO Representative Ateba') $$,
     'PC001', 'PHONE_REQUIRED', 'the applicant''s phone is kept with their identity');
 SELECT throws_ok($$ SELECT pg_temp.val('00000000-0000-0000-0000-0000000000b3', format($q$ SELECT snigf.case_party_file_add(%L, 'IDENTITY_DOCUMENT',

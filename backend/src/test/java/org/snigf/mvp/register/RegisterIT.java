@@ -795,8 +795,13 @@ class RegisterIT extends CaseFlowIntegrationTest {
     @Test
     void onlySyntheticDataIsAccepted() throws Exception {
         Officer officer = conservator();
+        // A name is written as the person is called (V39): no DEMO needed in it.
+        MockHttpServletResponse named = postJson(officer, "/parties", "officeCode", OFFICE, "kind", "NATURAL_PERSON", "fullName", "Jean Dupont",
+                "identityKind", "NATIONAL_ID", "identityNumber", "DEMO-IT-" + java.util.UUID.randomUUID().toString().substring(0, 8));
+        assertThat(named.getStatus()).isEqualTo(201);
+        // What identifies the person stays visibly fictitious: a real-looking identity number is refused.
         MockHttpServletResponse real = postJson(officer, "/parties", "officeCode", OFFICE, "kind", "NATURAL_PERSON", "fullName", "Jean Dupont",
-                "identityKind", "NATIONAL_ID", "identityNumber", "DEMO-1");
+                "identityKind", "NATIONAL_ID", "identityNumber", "CM-123456789");
         assertThat(real.getStatus()).isEqualTo(422);
         assertThat(code(real)).isEqualTo("REGISTER_INVALID");
     }

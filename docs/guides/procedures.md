@@ -106,7 +106,7 @@ For a direct first registration, choose **Direct first registration (DEMO)**.
 | Stage | Details | Notes |
 | --- | --- | --- |
 | Cadastral review | none | the database records the parcel and its version; "completed" waits for open overlap alerts to be resolved |
-| Field visit | the date; the members present, one per line as "name, capacity" | DEMO names only |
+| Field visit | the date; the members present, one per line as "name, capacity" | fictitious data |
 | Commission's report | its reference and date; the signatories, one per line | the report itself as a file is required; only after a completed visit; never by the officer of that visit |
 
 **Correcting.** **Correct the latest record** asks for a new finding and a reason. The earlier record stays,
@@ -142,7 +142,7 @@ and to the applicant.
 **Receiving an objection (at the counter only).**
 1. The objector comes to the office in person, with an identity document and the notice's number.
 2. The intake officer opens the case and chooses **Record an objection received at the counter**: the
-   objector's name, document and number (DEMO data contains "DEMO"), their interest, what they state, and any
+   objector's name, document and number (the number contains "DEMO"), their interest, what they state, and any
    files they hand over.
 3. The objection gets its number, `DEMO-OBJ-<year>-<n>`, to give the objector. One received after the period
    is recorded and marked **Late**.
@@ -213,14 +213,15 @@ For a procedure A case, the applicant declares, in the draft, **Persons of the c
 - whom each representative represents.
 
 The draft says what is still missing while the applicant types, under **Still to complete**. Each point names the
-person ("Person 1: enter the full name", "Frank: the name must contain "DEMO""). It names the cause, never its
-consequences: a person whose name lacks "DEMO" still counts as the applicant and the intended owner. Each field shows
+person ("Person 1: enter the full name", "Frank Loic: the number contains "DEMO""). It names the cause, never its
+consequences: a person whose identity number is refused still counts as the applicant and the intended owner. Each field shows
 its own error once it has been left, and every field shows it after an attempted submission. **Submit** lists these
 points without asking for confirmation and saves the draft as it is. The case cannot be submitted until nothing is
 missing. The server checks again on submission, and anything it still refuses is listed in the same place.
 
-Names and identity numbers are fictitious and contain "DEMO" in capitals, for example `DEMO Jeanne Ngo` and
-`DEMO-123456`. A sole owner holds **Ownership** for 1 / 1, which is the default interest when there is one owner. Several
+A name is written as the person is called, for example `Jeanne Ngo` (since V39). An identity number stays visibly
+fictitious and contains "DEMO" in capitals, for example `DEMO-123456`: this demonstration never deletes a record, so
+no real identity document number may enter it. A sole owner holds **Ownership** for 1 / 1, which is the default interest when there is one owner. Several
 owners each hold **Co-ownership**, with shares totalling 1.
 
 At intake:

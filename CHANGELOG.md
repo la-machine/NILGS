@@ -9,6 +9,24 @@ Each entry names the decision record (ADR) and the guide (`docs/guides/`) that e
 
 ## [Unreleased]
 
+### Changed: a person's name no longer needs "DEMO" (owner's decision; ADR-043 note, V39)
+
+A name is written as the person is called: "Frank Loic", not "DEMO Frank Loic". This covers the declaration of a case,
+the counter's transcription, title holders, objectors and the parties of a notary's deposit, and the deposit no longer
+adds "DEMO " to the applicant's name. An identity number still contains "DEMO": the demonstration never deletes a
+record and may not hold a real identity document number. Professional registration numbers, catalogue names,
+references and documents keep their DEMO marks.
+
+- `V39__person_names_without_demo.sql`: the name constraints of `case_person_identity`, `procedure_objection` and
+  `register_party` keep their length rule only. The five functions that checked a name (`case_declaration_problems`,
+  both; `case_identity_record`; `procedure_objection_add`; `transaction_deposit_professional`) are replaced as they
+  stood, with only the name's condition taken out.
+- The browser checks (`declarationCheck.ts`, the notary's deposit form) and every text that asked for DEMO in a name
+  now ask for it in the identity number only. Hints say a name is written "as on the identity document".
+- Tests: pgTAP accepts a name without DEMO and still refuses a non-DEMO identity number, in the declaration, the
+  register, the deposit, the objection and the transcription; `RegisterIT` creates a party named without DEMO and is
+  refused a real-looking identity number; the frontend tests follow.
+
 ### Changed: the administration and audit screens
 
 - **Audit events** name each action in words, with its code beside it. The action search suggests every action with

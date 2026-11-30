@@ -116,8 +116,8 @@ INSERT INTO ctx SELECT 'holders_a', format('[{"party":"%s","interest":"OWNERSHIP
 INSERT INTO ctx SELECT 'holders_b', format('[{"party":"%s","interest":"OWNERSHIP","shareNum":1,"shareDen":1}]', pg_temp.c('party_b'));
 
 -- ---- 1. Only synthetic data ---------------------------------------------------------------------
-SELECT throws_ok($$ SELECT pg_temp.q('00000000-0000-0000-0000-0000000000c1', 'SELECT snigf.register_party_create(''00000000-0000-0000-0000-0000000000a1'', ''NATURAL_PERSON'', ''Real Person'', ''NATIONAL_ID'', ''DEMO-ID-Z'', NULL, NULL, NULL, NULL)') $$,
-    '23514', NULL, 'a party''s name must say DEMO');
+SELECT throws_ok($$ SELECT pg_temp.q('00000000-0000-0000-0000-0000000000c1', 'SELECT snigf.register_party_create(''00000000-0000-0000-0000-0000000000a1'', ''NATURAL_PERSON'', ''Ab'', ''NATIONAL_ID'', ''DEMO-ID-Z'', NULL, NULL, NULL, NULL)') $$,
+    '23514', NULL, 'a party''s name has at least three characters (it needs no DEMO since V39)');
 SELECT throws_ok($$ SELECT pg_temp.q('00000000-0000-0000-0000-0000000000c1', 'SELECT snigf.register_party_create(''00000000-0000-0000-0000-0000000000a1'', ''NATURAL_PERSON'', ''DEMO Person'', ''NATIONAL_ID'', ''CM12345'', NULL, NULL, NULL, NULL)') $$,
     '23514', NULL, 'a party''s identity number must say DEMO');
 SELECT throws_ok($$ INSERT INTO register_migration_batch (origin, provenance) VALUES ('PAPER_REGISTER', 'scan') $$,

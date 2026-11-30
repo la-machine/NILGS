@@ -23,8 +23,8 @@ const PHONE = /^\+?[0-9 ]{6,20}$/
 function personIssues(p: DeclaredPerson): PersonIssues {
   const out: PersonIssues = {}
   const name = p.fullName.trim()
+  // A name is written as the person is called (V39); only the identity number stays visibly fictitious.
   if (name === '') out.fullName = 'NAME_REQUIRED'
-  else if (!name.includes('DEMO')) out.fullName = 'NAME_NOT_DEMO'
   else if (name.length < 3) out.fullName = 'NAME_TOO_SHORT'
   const number = p.identityNumber.trim()
   if (number === '') out.identityNumber = 'NUMBER_REQUIRED'

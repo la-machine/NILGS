@@ -165,7 +165,8 @@ export function depositProblems(d: Pick<NewDeposit, 'depositor' | 'files'>): ('D
   if (!d.files.some((f) => f.category === 'DEED')) problems.push('DEED_REQUIRED')
   if (d.files.length > MAX_FILES) problems.push('TOO_MANY_FILES')
   const { fullName, identityNumber } = d.depositor
-  if (fullName.trim().length < 3 || !fullName.includes('DEMO') || identityNumber.trim().length < 5 || !identityNumber.includes('DEMO')) {
+  // The name as the client is called; the identity number stays visibly fictitious (V39).
+  if (fullName.trim().length < 3 || identityNumber.trim().length < 5 || !identityNumber.includes('DEMO')) {
     problems.push('DEPOSITOR_INVALID')
   }
   return problems

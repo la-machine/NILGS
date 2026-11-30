@@ -390,6 +390,24 @@ round and the earlier decisions. The applicant's stages say "Your case is recons
   other a CREATION in progress, and both take the case's lock. The concurrency check tests the race that can go wrong:
   two supervisors opening at once.
 
+## Owner's decision of 28 Nov 2026: names without "DEMO" (V39)
+
+Requiring "DEMO" in every person's name made the forms unnatural ("DEMO Frank Loic") and was the first thing that
+blocked an applicant. The owner decided:
+
+- **A name is written as the person is called.** No "DEMO" is required in it, or added to it. This covers the
+  declaration of the persons of a case, the counter's transcription, title holders, objectors and the parties of a
+  notary's deposit. A name keeps its length rule (3 to 200 characters).
+- **An identity number stays visibly fictitious:** it still contains "DEMO". A name alone does not identify a person;
+  a national identity number does. This demonstration never deletes a record (append-only, audited), and has no legal
+  basis yet to hold real identity data, so a real number must not be able to enter it.
+- Everything else keeps its DEMO mark: professional registration numbers, catalogue names, references, documents
+  and the `UNVERIFIED_DEMO` label.
+
+V39 replaces the three name constraints and the five functions that checked a name. They are generated from their
+live definitions, with only the name's condition taken out. The browser's check (`declarationCheck.ts`) and every
+text that asked for DEMO in a name follow.
+
 ## Consequences
 
 - ADR-040 D2 is amended for a CREATION from a case (two signatures).

@@ -243,7 +243,7 @@ function PartyForm({ texts, office, onCreated }: { texts: Texts; office: string;
             {(['NATURAL_PERSON', 'LEGAL_PERSON', 'NOTARY'] as const).map((o) => <option key={o} value={o}>{k.partyKinds[o]}</option>)}
           </select>
         </Field>
-        <Field label={k.partyName} hint={k.demoNameHint} required requiredLabel={texts.common.required}><input value={fullName} onChange={(e) => setFullName(e.target.value)} required /></Field>
+        <Field label={k.partyName} required requiredLabel={texts.common.required}><input value={fullName} onChange={(e) => setFullName(e.target.value)} required /></Field>
         <Field label={k.identityNumber} hint={k.demoNameHint} required requiredLabel={texts.common.required}><input value={identityNumber} onChange={(e) => setIdentityNumber(e.target.value)} required /></Field>
         {kind === 'NOTARY' && (
           <>

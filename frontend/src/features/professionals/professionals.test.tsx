@@ -65,13 +65,14 @@ describe('the directory\'s address and query (D20)', () => {
 })
 
 describe('the rules the deposit form applies before sending', () => {
-  it('asks for a deed, at most twenty files, and a DEMO client', () => {
+  it('asks for a deed, at most twenty files, and a client with a DEMO identity number (any name)', () => {
     const client = { kind: 'NATURAL_PERSON' as const, fullName: 'DEMO Client', identityKind: 'NATIONAL_ID', identityNumber: 'DEMO-ID-1' }
     expect(depositProblems({ depositor: client, files: [{ category: 'DEED', file: pdf('a.pdf') }] })).toEqual([])
     expect(depositProblems({ depositor: client, files: [{ category: 'OTHER', file: pdf('a.pdf') }] })).toEqual(['DEED_REQUIRED'])
     const many = Array.from({ length: 21 }, (_, i) => ({ category: i === 0 ? 'DEED' : 'OTHER', file: pdf(`${i}.pdf`) }))
     expect(depositProblems({ depositor: client, files: many })).toEqual(['TOO_MANY_FILES'])
-    expect(depositProblems({ depositor: { ...client, fullName: 'Real Name' }, files: many.slice(0, 1) })).toEqual(['DEPOSITOR_INVALID'])
+    expect(depositProblems({ depositor: { ...client, fullName: 'Real Name' }, files: many.slice(0, 1) })).toEqual([])
+    expect(depositProblems({ depositor: { ...client, identityNumber: 'CM-123456' }, files: many.slice(0, 1) })).toEqual(['DEPOSITOR_INVALID'])
   })
 
   it('reads office codes as a list', () => {
